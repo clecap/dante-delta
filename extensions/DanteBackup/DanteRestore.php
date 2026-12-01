@@ -316,9 +316,9 @@ private static function getFilesRestoreCommands ( string $source, $zip, $enc ): 
  * @return DanteCommand[]
  */
 private static function getDBRestoreCommands ( string $source, $zip, $enc ): array {
-  global $wgDBname, $wgDBserver, $wgDBuser;
+  global $wgDBname, $wgDBserver, $wgDBadminuser;
   // same options as the mysqldump in DanteDump::commandDB; password comes from MYSQL_PWD in the environment, see DanteCommon::getEnvironmentUser
-  $consume = " mysql --skip-ssl --default-character-set=binary --host=" . escapeshellarg ($wgDBserver) . " --user=" . escapeshellarg ($wgDBuser) . " " . escapeshellarg ($wgDBname);
+  $consume = " mysql --skip-ssl --default-character-set=binary --host=" . escapeshellarg ($wgDBserver) . " --user=" . escapeshellarg ($wgDBadminuser) . " " . escapeshellarg ($wgDBname);
   $cmd = [];
   $cmd[] = new DanteStringCommand ( DanteCommon::cmdZipEncRestore ( $source, $consume, $zip, $enc ), "<b>Restoring</b> the database" );
   return $cmd;

@@ -72,7 +72,7 @@ public static function gitAuthUrl ( string $url, string $token ): string {
 
 
 public static function getEnvironmentUser (User $user) {
-  global $wgDBpassword;
+  global $wgDBadminpassword;                                                                    // password of the installer user, which mysqldump and mysql use in dump and restore
   $accessKey        = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-accesskey' );
   $secretAccessKey  = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-secretaccesskey' );
   $awsRegion        = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-region' );
@@ -83,7 +83,7 @@ public static function getEnvironmentUser (User $user) {
                  "AWS_REGION"            => "$awsRegion",
                  "AWS_BUCKET_NAME"       => "$awsBucketName",
                  "LOCAL_FILE_ENC"        => "$awsEncPW",
-                 "MYSQL_PWD"             => "$wgDBpassword"     // read by mysqldump / mysql, keeps the password out of the process list
+                 "MYSQL_PWD"             => "$wgDBadminpassword"     // read by mysqldump / mysql, keeps the password out of the process list
                );
 }
 

@@ -148,8 +148,8 @@ private function commandDB () {
   $this->requireEncryptionPassword ( $enc );
 
   // dump the complete MediaWiki database; --single-transaction gives a consistent snapshot without locking InnoDB tables, --default-character-set=binary keeps text bytes unchanged
-  global $wgDBname, $wgDBserver, $wgDBuser;
-  $dumpCommand = "mysqldump --skip-ssl --single-transaction --default-character-set=binary --host=" . escapeshellarg ($wgDBserver) . " --user=" . escapeshellarg ($wgDBuser) . " " . escapeshellarg ($wgDBname);   // password comes from MYSQL_PWD in the environment, see DanteCommon::getEnvironmentUser
+  global $wgDBname, $wgDBserver, $wgDBadminuser;
+  $dumpCommand = "mysqldump --skip-ssl --single-transaction --default-character-set=binary --host=" . escapeshellarg ($wgDBserver) . " --user=" . escapeshellarg ($wgDBadminuser) . " " . escapeshellarg ($wgDBname);   // password comes from MYSQL_PWD in the environment, see DanteCommon::getEnvironmentUser
   $dumpCommand = self::wrap ($dumpCommand, $zip, $enc );   
   danteLog ("DanteBackup", "\nDanteDump: wrapped dumpCommand is: " . $dumpCommand);   // add pipefail, compression and encryption as selected
 
