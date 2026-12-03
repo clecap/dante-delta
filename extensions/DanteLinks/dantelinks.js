@@ -1,21 +1,46 @@
 
 // console.error ("dantelinks.js loading now");
 
+DL = (() => {
 
 
-function checkPopup(e) {    // could be an internal or an external link !!!
+
+
+
+
+})();
+
+
+
+
+/**
+ * 
+ +
+ +
+ +
+ +
+ * Fetches the snip of the page a link points to and shows it in a frame; if the page has no snip (endpoint answers 204) or the request fails, no frame is shown.
+ * @param {MouseEvent} e - The mouseover event; e.target is the element under the pointer (normally the link)
+ * @returns {Promise<void>}
+ */
+
+async function checkPopup (e) {
   const VERBOSE = true;
+  const VERBOSE_DET = false;  // verbose in the details of the placement
 
-//  let endpoint  = "./index.php
+  if (VERBOSE) {console.info ("checkPopup called");}
 
-  let endpoint = e.target.dataset.useendpoint;
+  const snip = pageFromHref (e.target);                                                     // the page the link points to
+  if (snip === null) { console.warn ("checkPopup: could not determine page name from href: ", e.target.href); return; }
 
-  let target    = e.target.dataset.snip;
-  if (!target) {return;}  // nothing to do for this link
 
-//  let url = endpoint + "?" + "title=" + target;  // url to show in frame  // WORKS
+  const wikiBase = mw.config.get ('wgServer') + mw.config.get ('wgScriptPath') + '/'; 
 
-  let url = endpoint + "?" + "wiki-wgtitle=" + target;
+  let endpoint = ( e.target.dataset.useendpoint === undefined ? wikiBase + "index.php?title="  :  wikiBase +  "extensions/DantePresentations/endpoints/showEndpoint.php" + "?wiki-wgtitle="  );
+
+  endpoint = wikiBase +  "extensions/DantePresentations/endpoints/snipEndpoint.php" + "?wiki-wgtitle="   // delivers the snip of the page (see snipEndpoint.php)
+
+  let url = endpoint + encodeURIComponent (snip);   // encode, so page names containing & # ? + or blanks survive as one query parameter
 
   // determine snip size: get and normalize snip size
   let snipWidth  = localStorage.getItem ("snipWidth");    snipWidth = parseInt (snipWidth);     if (VERBOSE) {console.log ("snipWidth found: ", snipWidth);}
@@ -23,49 +48,77 @@ function checkPopup(e) {    // could be an internal or an external link !!!
   if (typeof snipWidth  !== 'number' || isNaN(snipWidth)  || snipWidth < 100  || snipWidth > window.innerWidth   ) { console.warn ("snipWidth is reset" );  snipWidth  = 600;}
   if (typeof snipHeight !== 'number' || isNaN(snipHeight) || snipHeight < 100 || snipHeight > window.innerHeight ) { console.warn ("snipHeight is reset");  snipHeight = 800;}
 
+  // if a frame for this snip is already shown, do nothing
+  if (document.getElementById ( url )) {return;}
 
-  let ifra = document.getElementById ( url );
-  if (ifra) {return;} else {ifra = getSnipFrame ( e.target.dataset.snip, snipWidth, snipHeight );}
+  // fetch the snip first; no snip (204 No Content) or a failed request means: no frame at all
+  let html;
+  try {
+    const response = await fetch (url);
+    if (!response.ok || response.status === 204) { if (VERBOSE) {console.info ("checkPopup: no snip for ", snip, " status ", response.status);} return; }   // 204 counts as ok, so check it explicitly
+    html = await response.text ();
+  }
+  catch (ex) { console.warn ("checkPopup: fetching the snip failed: ", ex); return; }
+  if (document.getElementById ( url )) {return;}                                            // a frame may have been created during the fetch
+
+  let ifra = getSnipFrame ( url, snipWidth, snipHeight, snip );
 
   // *** calculate the space we have to the boundaries of the window
   let spaceToTheRight  = window.innerWidth - e.pageX;
   let spaceToTheLeft   = e.pageX;
-  let spaceToTheTop    =   e.pageY;
+  let spaceToTheTop    = e.pageY;
   let spaceToTheBottom = window.innerHeight - e.pageY;
 
   // *** place snip frame
-  if (spaceToTheRight > spaceToTheLeft) { 
-    //console.log ("placing to the right of the cursor, .left=", e.pageX);
-    ifra.parentNode.style.left =   e.pageX + "px";} 
-  else { 
-    //console.log ("placing to the left, .right=", e.pageX - snipWidth);
-    let d = e.pageX - snipWidth;
-    ifra.parentNode.style.left = (d > 0 ? d : 0 ) + "px";  }
+  if (spaceToTheRight > spaceToTheLeft) { if (VERBOSE_DET) {console.log ("placing to the right of the cursor, .left=", e.pageX);} ifra.parentNode.style.left =   e.pageX + "px";} 
+  else {  if (VERBOSE_DET) {console.log ("placing to the left, .right=", e.pageX - snipWidth);}  let d = e.pageX - snipWidth; ifra.parentNode.style.left = (d > 0 ? d : 0 ) + "px";  }
 
-  if (spaceToTheTop < spaceToTheBottom) { 
-    //console.log ("placing below, .top=", e.pageYY);
-    ifra.parentNode.style.top   =  e.pageY + "px"; }
-  else { 
-    //console.log ("placing on top, e.pageY", e.pageY, " snipHeight ", snipHeight, " .top=", (e.pageY - snipHeight) );
-    let d = e.pageY -snipHeight;
-    ifra.parentNode.style.top   = (d > 0 ? d : 0 ) + "px"; }
+  if (spaceToTheTop < spaceToTheBottom) {  if (VERBOSE_DET) {console.log ("placing below, .top=", e.pageY);} ifra.parentNode.style.top   =  e.pageY + "px"; }
+  else { if (VERBOSE_DET) {console.log ("placing on top, e.pageY", e.pageY, " snipHeight ", snipHeight, " .top=", (e.pageY - snipHeight) );} let d = e.pageY -snipHeight; ifra.parentNode.style.top   = (d > 0 ? d : 0 ) + "px"; }
 
-    // *** open the requested URL
-  if (ifra.checkSrc != url) { // ensure we only load it once even though iframe resolves the src
-    ifra.checkSrc = url;
-    ifra.src = url;
-    //console.log("dantelinks: ifra.src is", ifra.src);
-  }
+  // *** show the fetched document; srcdoc avoids loading it a second time (relative URLs in it resolve against this page, so the endpoint uses absolute paths)
+  ifra.srcdoc = html;
 
 };
 
 
 
+/**
+ * Determines the wiki page a link points to, from its href.
+ * @param {HTMLAnchorElement} a - The link.
+ * @returns {string|null} Page name in URL form (e.g. Main_Page; underscores are accepted by MediaWiki), or null if the link
+ *                        does not point to an existing page of this wiki that can be viewed (other server, edit or red link, old revision, Special: or Media:).
+ */
+function pageFromHref (a) {
+  let url;
+  try { url = new URL (a.href); } catch (ex) { return null; }                                // no or invalid href, e.g. selflinks without href
+  if (url.origin !== location.origin) { return null; }                                       // other server
+  if (["action", "oldid", "diff"].some (p => url.searchParams.has (p))) { return null; }     // edit links, red links (action=edit&redlink=1), old revisions, diffs
+  let page = url.searchParams.get ("title");                                                 // form /wiki-dir/index.php?title=Main_Page
+  if (page === null) {                                                                       // form /wiki-dir/index.php/Main_Page (wgArticlePath = /wiki-dir/index.php/$1)
+    const prefix = mw.config.get ("wgArticlePath").replace ("$1", "");
+    if (!url.pathname.startsWith (prefix)) { return null; }
+    page = decodeURIComponent (url.pathname.substring (prefix.length));
+  }
+  const title = mw.Title.newFromText (page);
+  if (title === null || title.getNamespaceId () < 0) { return null; }                        // invalid name, Special: or Media:
+  return page;
+}
 
-// todo: double escape turns off the nippets for this page - and gives feedback 
-// todo: do these snippets also work on top of latex parsifal links ????
 
-function getSnipFrame ( id, width, height ) {
+// TODO: double escape turns off the nippets for this page - and gives feedback  TODO: also implement turnign on and off as part of the UI clickable section in the sidebar
+// TODO: do these snippets also work on top of latex parsifal links ????
+
+/**
+ * 
+ * @param {string} id    string identifying the iframe 
+ * @param {*} width 
+ * @param {*} height 
+ * @param {string} title   optional title for display in the titlebar of the snippet
+ * @returns 
+ */
+
+function getSnipFrame ( id, width, height, title ) {
   let ifra = document.getElementById ( id );
   if (ifra) {return ifra;}
 
@@ -78,9 +131,8 @@ function getSnipFrame ( id, width, height ) {
 
   let bar = document.createElement ("div"); // titlebar of the frame
   bar.style = "position:absolute; box-sizing:border-box;text-align:center; height:20px; width:100%;left:20px;user-select:none; background-color:AliceBlue;border-width:0px 0px 1px 1px;border-color:grey;border-style:solid; cursor:move;";
-  bar.innerHTML = "Snip";
+  bar.innerHTML = (title ? title : "Snip");
   bar.title = "Doubleclick to toggle";
-
 
   // if the container has a .hasOldHeight then this denotes the size to which we open it after a double click
   // if the container has no .hasOldHeight then it closes to a small line only 
@@ -103,19 +155,22 @@ function getSnipFrame ( id, width, height ) {
   resizeObserver.observe (container);
 
 
-
+  // define element on which we can close the snip element
   let closer = document.createElement ("div");
   closer.style = "box-sizing:border-box; border-bottom:1px solid grey; position:absolute; top:0px; left:0px; width:20px; min-width:20px; height:20px; min-height:20px; max-height:20px; background-color:lightgray; text-align:center; cursor:pointer;";
   closer.title = "Close this frame";
   closer.innerHTML = "&times;";
 
+  // wire up the closing action for a click on the closing element
   closer.addEventListener ("click", (e) => {e.target.parentNode.parentNode.removeChild (e.target.parentNode);});
 
+  // add all these decorating elements to the container
   container.appendChild (bar);
   container.appendChild (closer);
   container.appendChild (ifra);
 
-   document.body.appendChild(container);
+  document.body.appendChild(container);
+
 
   let isDragging = false;
   let offsetX, offsetY;
@@ -134,7 +189,7 @@ function getSnipFrame ( id, width, height ) {
   bar.addEventListener('pointercancel', (e) => { if (isDragging) {isDragging = false; bar.releasePointerCapture(e.pointerId); bar.style.cursor = 'move'; } } );
 
   return ifra;
-}
+} /** end get snip frame */
 
 
 
@@ -148,9 +203,13 @@ let slots = new Array (null, null, null, null, null, null, null, null, null, nul
 
 // implement proper opening of links by the user
 //
-// target=_window    opens in a new window, similar size as opener
-// target=_sside      opens on the left side in a reasonable small size 
-// target=_lside      open in a larger window
+/*
+data-view=
+  small           opens on the left side in a reasonable small size 
+  medium  opens on the left side in a reasonable medium size 
+  large             opens in a new window, similar size as opener
+*/
+
 // CAVE: attributes are not case sensitive in html!
 // CAVE: we need the Math.random below since otherwise we have the same name for the target window and this may lead to some spurous "about:" window opening somewhere else. do not know why.
 
@@ -161,8 +220,6 @@ function onReady () {
   const WINDOW     = 0;
   const SMALL_SIDE = 1;
   const LARGE_SIDE = 2;
-
-//  console.error ("dantelinks: onReady called");
 
   // helper function for positioning externally opened windows
   const helper2 = (mode) => {
@@ -199,6 +256,7 @@ function onReady () {
     slots [index] = win;
   };
 
+
   // given the target anchor element, return the URL for the endpoint to be loaded: either normal or full view endpoint
   // full === true        forces content endpoint
   // full === false       forces normal page
@@ -221,7 +279,6 @@ function onReady () {
 
 //fullviewEndpoint =  $wgServer."/".$wgScriptPath . "/extensions/DantePresentations/endpoints/showEndpoint.php";
 
-
     console.log ("fullviewEndpoint=", fullviewEndpoint);
     console.log ("title=", title);
 
@@ -236,23 +293,83 @@ function onReady () {
   };  // *** END getEndpoint
 
 
-  $('a[target=_window]').click( (e)  => {  e.preventDefault();   var win = window.open( getEndpoint (e.currentTarget) , "_"+Math.random(), helper2 (WINDOW) )     ;  ins (win);  return false; });
-  $('a[target=_sside]').click( (e)   => {  e.preventDefault();   var win = window.open( getEndpoint (e.currentTarget) , "_"+Math.random(), helper2 (SMALL_SIDE) ) ;  ins (win);  return false; });
-  $('a[target=_lside]').click( (e)   => {  e.preventDefault();   var win = window.open( getEndpoint (e.currentTarget) , "_"+Math.random(), helper2 (LARGE_SIDE) ) ;  ins (win);  return false; });
+  $('a[data-view=large]').click(  (e)   => {  e.preventDefault();   var win = window.open( getEndpoint (e.currentTarget) , "_"+Math.random(), helper2 (WINDOW) )     ;  ins (win);  return false; });
+  $('a[data-view=small]').click(  (e)   => {  e.preventDefault();   var win = window.open( getEndpoint (e.currentTarget) , "_"+Math.random(), helper2 (SMALL_SIDE) ) ;  ins (win);  return false; });
+  $('a[data-view=medium]').click( (e)   => {  e.preventDefault();   var win = window.open( getEndpoint (e.currentTarget) , "_"+Math.random(), helper2 (LARGE_SIDE) ) ;  ins (win);  return false; });
 
     // external links always open in a fresh tab
    // $('a[class*="external"]').click( () => { e.preventDefault (); window.open(this.href, "_blank", "noopener=1,noreferrer=1");  return false; });
 
 
+  
+   // delayed popup on every internal link of the page content, except links to sections of the same page (#section)
+   activateMouseover ('.mw-parser-output a[href]', checkPopup, 1000, 'danteHoverPending', a => !a.getAttribute ('href').startsWith ('#') && pageFromHref (a) !== null);
 
-  $('a[data-snip]').on("mouseover", function(e) { // only instrument links with a data-snip attribute !
-        checkPopup(e);
-  });
+  /**
+   * Makes the page title a switch for the invisible snips (<snip invisible> of DanteSnippets): a click on the title shows them, a second click hides them again.
+   * Only active if the page contains such a snip; the title then gets the class danteSnipToggle (pointer cursor) and a tooltip.
+   * The visibility is controlled by the class danteShowInvisibleSnips on <body>, see danteLinks.css.
+   * @returns {void}
+   */
+  function activateSnipToggle () {
+    const heading = document.getElementById ("firstHeading");
+    if (!heading || !document.querySelector (".mw-parser-output .dante-snip[hidden]")) { return; }   // no title or no invisible snip: nothing to do
+    heading.classList.add ("danteSnipToggle");
+    heading.title = "Click to show or hide the invisible snips";
+    heading.addEventListener ("click", () => { document.body.classList.toggle ("danteShowInvisibleSnips"); });
+  }
+
+  activateSnipToggle ();   // click on the page title shows / hides the invisible snips
+
+  /**
+   * Instruments elements with a delayed hover: on entering, `className` is added at once; after `delay` ms it is removed again and `callback` is called.
+   * Afterwards the element stays inactive until the pointer has left it.
+   * Leaving the element or opening the context menu (right-click) before the delay has passed cancels the callback and removes the class;
+   * after a context menu the element also stays inactive until the pointer has left it.
+   * Uses mouseenter/mouseleave, which (unlike mouseover/mouseout) do not fire again when the pointer moves between child elements,
+   * and whose e.target is always the instrumented element itself.
+   * Elements added to the page later are not instrumented.
+   * The title attribute of every instrumented element is removed, so no browser tooltip appears.
+   * @param {string} selector                               - CSS selector of the elements to instrument.
+   * @param {function(MouseEvent, Element): void} callback  - Called after the delay with the original mouseenter event and the element;
+   *                                                          e.target is still valid then, but e.currentTarget is already null.
+   * @param {number} [delay=700]                            - Delay in milliseconds between entering the element and calling `callback`.
+   * @param {string} [className='danteHoverPending']        - CSS class present on the element while the callback is pending.
+   * @param {?function(Element): boolean} [filter=null]     - Optional; only elements for which it returns true are instrumented.
+   * @returns {void}
+   */
+  function activateMouseover (selector, callback, delay = 700, className = 'danteHoverPending', filter = null) {
+    document.querySelectorAll (selector).forEach (el => {
+      if (filter && !filter (el)) { return; }               // element not wanted
+      el.removeAttribute ("title");                         // the browser tooltip would cover the hover popup
+      let timer = null;     // pending timeout while the pointer rests on the element
+      let used  = false;    // true after the callback ran or a context menu was opened, until the pointer leaves the element
+
+      // cancel a pending callback and remove the class
+      const cancel = () => { if (timer !== null) { clearTimeout (timer);  timer = null;  el.classList.remove (className); } };
+
+      // entering: add the class at once, call the callback after the delay
+      el.addEventListener ("mouseenter", (e) => {
+        if (used || timer !== null) { return; }                            // inactive until the pointer has left
+        el.classList.add (className);
+        timer = setTimeout (() => { timer = null;  used = true;  el.classList.remove (className);  callback (e, el); }, delay);
+      });
+
+      // context menu (right-click): no callback, inactive until the pointer has left
+      el.addEventListener ("contextmenu", () => { cancel ();  used = true; });
+
+      // leaving: cancel a pending callback and re-enable the element
+      el.addEventListener ("mouseleave", () => { cancel ();  used = false; });
+    });
+  }
+
+
+
 
   let startX, startY;  // for the detection of the drag distance
   $("a").on("dragstart", async function(event) {startX = event.originalEvent.pageX; startY = event.originalEvent.pageY; 
    let details = await window.getScreenDetails();
-    console.log (details);
+   // console.log (details);
    // await requestPermission();
   });
 
@@ -277,7 +394,4 @@ function onReady () {
 
 
 
-
 $(onReady);
-
-// console.error ("dantelinks.js loaded");
