@@ -10,7 +10,7 @@
   "requires": { "MediaWiki": ">= 1.34", "platform": {"php": ">= 7.2"} },
    "Hooks": {
       "LinkerMakeExternalLink":            "DanteLinks::onLinkerMakeExternalLink",
-      "HtmlPageLinkRendererEnd":           "DanteLinks::onHtmlPageLinkRendererEnd",
+      "HtmlPageLinkRendererBegin":         "DanteLinks::onHtmlPageLinkRendererBegin",
       "BeforePageDisplay":                 "DanteLinks::onBeforePageDisplay"
    },
   "AutoloadClasses": {
@@ -20,10 +20,13 @@
  "ResourceModules": {
     "ext.dantelinks": {
       "scripts":        ["dantelinks.js"],
-      "dependencies":   ["jquery.ui"],
+      "dependencies":   ["jquery.ui", "mediawiki.Title"],
       "styles":         []
+    },
+    "ext.dantelinks.styles": {
+      "styles":         ["danteLinks.css"]
     }
   },
-  "ResourceFileModulePaths": { "localBasePath": "",  "remoteExtPath": ""},
+  "ResourceFileModulePaths": { "localBasePath": "",  "remoteExtPath": "DanteLinks"},
   "manifest_version": 2
 } 
