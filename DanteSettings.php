@@ -160,7 +160,7 @@ wfLoadExtension ('DanteHideSection');                 // allows to hide/collapse
 
   $wgNamespacesToBeSearchedDefault[3100] = true; // = true;  // make mail searchable for DanteInbox; must run after loading the extension
 
-$smwgNamespacesWithSemanticLinks[NS_TEST] = true;   // allow semantic links also in other namespaces, here: Test:
+#$smwgNamespacesWithSemanticLinks[NS_TEST] = true;   // allow semantic links also in other namespaces, here: Test:
 
 ##
 ## Permission system
