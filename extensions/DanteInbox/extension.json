@@ -1,0 +1,56 @@
+{
+  "name": "DanteInbox",
+  "version": "0.1.0",
+  "author": ["Clemens H. Cap"],
+  "url": "https://github.com/clecap",
+  "descriptionmsg": "danteinbox-desc",
+  "license-name": "GPL-2.0-or-later",
+  "type": "other",
+  "requires": { "MediaWiki": ">= 1.43.0" },
+  "namespaces": [
+    { "id": 3100, "constant": "NS_EMAIL",      "name": "Email",      "subpages": false },
+    { "id": 3101, "constant": "NS_EMAIL_TALK", "name": "Email_talk", "subpages": false },
+    { "id": 3102, "constant": "NS_BOT",        "name": "Bot",        "subpages": true, "defaultcontentmodel": "dante-bot" },
+    { "id": 3103, "constant": "NS_BOT_TALK",   "name": "Bot_talk",   "subpages": true }
+  ],
+  "AutoloadNamespaces": { "MediaWiki\\Extension\\DanteInbox\\": "includes/" },
+  "MessagesDirs": { "DanteInbox": ["i18n"] },
+  "Hooks": {
+    "GetPreferences":    "MediaWiki\\Extension\\DanteInbox\\Hooks::onGetPreferences",
+    "BeforePageDisplay": "MediaWiki\\Extension\\DanteInbox\\Hooks::onBeforePageDisplay"
+  },
+  "ResourceModules": {
+    "ext.danteInbox.preferences":    { "styles": [ "ext.danteInbox.preferences.css" ] },
+    "ext.danteInbox.preferences.js": { "packageFiles": [ "ext.danteInbox.preferences.js" ], "dependencies": [ "mediawiki.util", "mediawiki.htmlform" ] },
+    "ext.danteInbox.bot.styles":     { "styles": [ "ext.danteInbox.bot.css" ] },
+    "ext.danteInbox.bot": {
+      "packageFiles": [ "ext.danteInbox.bot.js", { "name": "config.json", "config": [ "DanteBotTimeout" ] } ],
+      "dependencies": [ "mediawiki.api", "mediawiki.user", "mediawiki.language", "jquery" ],
+      "messages": [ "danteinbox-bot-thinking", "danteinbox-bot-sending", "danteinbox-bot-error", "danteinbox-bot-retry", "danteinbox-bot-pending", "danteinbox-bot-readonly", "danteinbox-bot-timeout", "danteinbox-bot-settings-saved" ]
+    }
+  },
+  "ResourceFileModulePaths": { "localBasePath": "modules", "remoteExtPath": "DanteInbox/modules" },
+  "ContentHandlers": { "dante-bot": "MediaWiki\\Extension\\DanteInbox\\Bot\\BotContentHandler" },
+  "APIModules": { "dantebot": "MediaWiki\\Extension\\DanteInbox\\Bot\\ApiDanteBot" },
+  "RateLimits": { "dantebot": { "user": [ 30, 60 ], "newbie": [ 5, 60 ] } },
+  "JobClasses": { "danteInboxFetch": "MediaWiki\\Extension\\DanteInbox\\FetchJob" },
+  "AvailableRights": ["danteinbox", "dantebot"],
+  "GroupPermissions": { "user": { "danteinbox": true, "dantebot": true } },
+  "DefaultUserOptions": { "danteinbox-accounts": "", "danteinbox-senders": "", "danteinbox-status": "" },
+  "config": {
+    "DanteInboxAutoFetchInterval":   { "value": 900,                              "description": "Seconds between automatic fetches triggered by the MediaWiki job queue; 0 disables the automatic mechanism (cron still works)." },
+    "DanteInboxMaxMessagesPerRun":   { "value": 25,                               "description": "Maximal number of emails imported per account and run." },
+    "DanteInboxProcessedMailbox":    { "value": "dantewiki-processed",            "description": "IMAP mailbox into which processed emails are moved." },
+    "DanteInboxListPage":            { "value": "List of generated email pages",  "description": "Title (inside namespace Email) of the page listing all generated email pages." },
+    "DanteInboxAttachmentCategory":  { "value": "Email attachments",              "description": "Category added to the description pages of uploaded attachments; empty string for none." },
+    "DanteInboxVerifyTLS":           { "value": true,                             "description": "Verify TLS certificates of mail servers." },
+    "DanteInboxTimeout":             { "value": 30,                               "description": "Network timeout in seconds for mail server connections." },
+    "DanteBotApiUrl":                { "value": "https://api.openai.com/v1",      "description": "Base URL of the OpenAI compatible Chat Completions API used on pages in namespace Bot." },
+    "DanteBotApiKey":                { "value": "",                               "description": "API key of the bot service; empty means: use the environment variable OPENAI_API_KEY." },
+    "DanteBotDefaultModel":          { "value": "gpt-5-mini",                     "description": "Model preset for new bot pages." },
+    "DanteBotModels":                { "value": [ "gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini" ], "description": "Model ids suggested in the model field; the models offered by the service are added automatically." },
+    "DanteBotDefaultSystemPrompt":   { "value": "",                               "description": "System prompt preset for new bot pages." },
+    "DanteBotTimeout":               { "value": 300,                              "description": "Timeout in seconds for one answer of the bot service." }
+  },
+  "manifest_version": 2
+}

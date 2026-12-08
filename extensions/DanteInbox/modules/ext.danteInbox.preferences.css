@@ -1,0 +1,8 @@
+/* DanteInbox: layout of the email account blocks in Special:Preferences, tab DanteWiki, section Email */
+
+.danteinbox-accounts .mw-htmlform-cloner-ul { list-style: none; margin: 0.5em 0 0 0; padding: 0; }                    /* no bullets in front of the account blocks */
+.danteinbox-accounts .mw-htmlform-cloner-li { list-style: none; margin: 0 0 1em 0; }                                   /* space between account blocks */
+.danteinbox-accounts .mw-htmlform-cloner-li > fieldset { border: 1px solid #c8ccd1; border-radius: 4px; padding: 0.5em 1em 1em 1em; background: #f8f9fa; }  /* one framed box per account */
+.danteinbox-accounts .mw-htmlform-cloner-li > fieldset > legend { font-weight: bold; padding: 0 0.4em; }               /* box title */
+.danteinbox-accounts .mw-htmlform-cloner-delete-button { margin-top: 0.8em; }                                          /* remove button below the fields */
+.danteinbox-accounts .mw-htmlform-cloner-create-button { margin-top: 0.3em; }                                          /* add button below the boxes */

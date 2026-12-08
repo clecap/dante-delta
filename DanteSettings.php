@@ -7,6 +7,9 @@ require_once ("DantePolyfill.php");                          // fill in some com
 #require_once ("DanteSettings-production.php");              // load configuration specifics for production
 require_once ("DanteSettings-used.php");                     // loads one of development or production as selected in the system based switch
 
+if ( is_file( __DIR__ . "/DanteSettings-Secret-Test.php" ) ) { require_once( __DIR__ . "/DanteSettings-Secret-Test.php" ); }  // optional local secrets (git-ignored); silently skipped if absent
+
+
 ## require ("mediawiki-PRIVATE.php");                           // loads the secrets of the docker file and injects them into mediawiki
 
 
@@ -81,6 +84,11 @@ $wgAllowExternalImages   = true;                     // allow extenal images to 
 $wgFileExtensions[]      = 'svg';                    // add svg to list of permitted file types
 
 
+$wgFileExtensions[]      = 'pdf';                    // add pdf
+$wgFileExtensions[]      = 'eml';                    // add eml for mail attachments in DanteInbox
+ 
+
+
 
 $wgJobRunRate = 10;             ## Job queue run rate
 
@@ -133,11 +141,16 @@ wfLoadExtension( 'DanteTabs' );
 wfLoadExtension( 'DanteSyntax' );
 wfLoadExtension( 'DanteSnippets' );
 
+wfLoadExtension( 'DanteInbox' );
+
 // the sequence of loading should be:  1) Parsifal  2) DantePresentations  3) DanteHideSection  -  this influences the sequence of interaction possibilities in the edit links part of the page
 wfLoadExtension( 'Parsifal' );
 wfLoadExtension( 'DantePresentations' );
 wfLoadExtension ('DanteHideSection');                 // allows to hide/collapse individual sections
 
+
+
+  $wgNamespacesToBeSearchedDefault[3100] = true; // = true;  // make mail searchable for DanteInbox; must run after loading the extension
 
 
 ##

@@ -21,6 +21,7 @@ server.pem
 mediawiki-PRIVATE.php
 AWS-PRIVATE.txt
 images/ssh-copy/bin/ssh_host_rsa_key.pub
+DanteSettings-Secret-Test.php
 
 # no stuff we might produce ourselves
 log/mylog
@@ -113,6 +114,9 @@ extensions/DanteCommon/LOGFILE
 !extensions/DanteExperiments
 !extensions/DanteExperiments/**
 
+!extensions/DanteInbox
+!extensions/DanteInbox/**
+
 !extensions/DantePresentations
 !extensions/DantePresentations/**
 extensions/DantePresentations/LOGFILE
@@ -156,3 +160,5 @@ extensions/DanteTree/LOGFILE
 !skins/DantePresentationSkin
 !skins/DantePresentationSkin/**
 skins/DantePresentationSkin/LOGFILE
+
+
