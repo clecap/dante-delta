@@ -125,6 +125,8 @@ wfLoadExtension ('PageProperties');              // for looking at page properti
 wfLoadExtension('SemanticMediaWiki'); 
 
 
+
+
 ##
 ## Complicated extensions: Manual configuration of extensions loaded in dockerfile but needing special adjustments
 ##
@@ -158,6 +160,7 @@ wfLoadExtension ('DanteHideSection');                 // allows to hide/collapse
 
   $wgNamespacesToBeSearchedDefault[3100] = true; // = true;  // make mail searchable for DanteInbox; must run after loading the extension
 
+$smwgNamespacesWithSemanticLinks[NS_TEST] = true;   // allow semantic links also in other namespaces, here: Test:
 
 ##
 ## Permission system
@@ -260,6 +263,7 @@ if (false) {
 
 
 
+$smwgNamespacesWithSemanticLinks[NS_TEST] = true;   // allow semantic links also in other namespaces, here: Test:
 
 
 
