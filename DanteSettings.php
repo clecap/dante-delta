@@ -118,6 +118,9 @@ wfLoadextension ('ImageMap');                    // adds <imagemap> tag for HTML
 wfLoadExtension ('Interwiki');                   // adds interwiki link formats
 wfLoadExtension ('SyntaxHighlight_GeSHi');       // adds <syntaxhighlight> tag for syntax highlighting
 
+wfLoadExtension ('PageProperties');              // for looking at page properties  and slots  // TODO: test status
+wfLoadExtension ('WSSlots');              // for looking at other slots than the main slot // TODO: test status
+
 
 ##
 ## Complicated extensions: Manual configuration of extensions loaded in dockerfile but needing special adjustments
