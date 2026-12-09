@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C /var/www/html/wiki-dir diff .gitignore)"
+    ]
+  }
+}
