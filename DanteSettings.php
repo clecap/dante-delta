@@ -263,7 +263,7 @@ if (false) {
 
 
 
-# $smwgNamespacesWithSemanticLinks[NS_TEST] = true;   // allow semantic links also in other namespaces, here: Test:
+$smwgNamespacesWithSemanticLinks[3000] = true;   // allow semantic links also in other namespaces, here: NS_TEST
 
 
 
