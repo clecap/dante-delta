@@ -1,0 +1,63 @@
+{"header" : {
+  "cloc_url"           : "github.com/AlDanial/cloc",
+  "cloc_version"       : "2.06",
+  "elapsed_seconds"    : 0.216923952102661,
+  "n_files"            : 304,
+  "n_lines"            : 50672,
+  "files_per_second"   : 1401.41278569427,
+  "lines_per_second"   : 233593.383804934},
+"JSON" :{
+  "nFiles": 58,
+  "blank": 38,
+  "comment": 0,
+  "code": 17504},
+"JavaScript" :{
+  "nFiles": 57,
+  "blank": 1703,
+  "comment": 2646,
+  "code": 6641},
+"PHP" :{
+  "nFiles": 83,
+  "blank": 2589,
+  "comment": 2377,
+  "code": 6353},
+"CSS" :{
+  "nFiles": 41,
+  "blank": 948,
+  "comment": 680,
+  "code": 4571},
+"HTML" :{
+  "nFiles": 9,
+  "blank": 564,
+  "comment": 3,
+  "code": 2052},
+"Markdown" :{
+  "nFiles": 35,
+  "blank": 435,
+  "comment": 0,
+  "code": 711},
+"YAML" :{
+  "nFiles": 8,
+  "blank": 80,
+  "comment": 39,
+  "code": 405},
+"LESS" :{
+  "nFiles": 8,
+  "blank": 62,
+  "comment": 22,
+  "code": 137},
+"Mustache" :{
+  "nFiles": 4,
+  "blank": 11,
+  "comment": 0,
+  "code": 51},
+"XML" :{
+  "nFiles": 1,
+  "blank": 2,
+  "comment": 7,
+  "code": 41},
+"SUM": {
+  "blank": 6432,
+  "comment": 5774,
+  "code": 38466,
+  "nFiles": 304} }
