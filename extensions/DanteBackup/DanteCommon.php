@@ -30,7 +30,7 @@ function getSubPagesFor( $titleText, $namespace ) {
 class DanteCommon {
 
 
-  const DUMP_PATH = __DIR__ . "/../../dump";  // dump directory below the wiki root, resolved relative to this file (extensions/DanteBackup)
+  const DUMP_PATH = "/var/backups/dantewiki";  // dump directory for target "server", outside the web root; must be writable by the web server user
 
 
   // $ext: archive type before compression and encryption, one of xml, sql, tar
