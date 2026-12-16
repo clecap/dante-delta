@@ -129,11 +129,7 @@ wfLoadExtension ('InputBox');                    // adds <inputbox> for allowing
 wfLoadextension ('ImageMap');                    // adds <imagemap> tag for HTML clickable image maps 
 wfLoadExtension ('Interwiki');                   // adds interwiki link formats
 wfLoadExtension ('SyntaxHighlight_GeSHi');       // adds <syntaxhighlight> tag for syntax highlighting
-
 wfLoadExtension ('PageProperties');              // for looking at page properties  and slots  // TODO: test status
-// wfLoadExtension ('WSSlots');              // for looking at other slots than the main slot // TODO: test status
-//wfLoadExtension ('JsonForms');              // for looking at other slots than the main slot // TODO: test status
-
 wfLoadExtension('SemanticMediaWiki'); 
 
 
@@ -254,6 +250,11 @@ $wgWikEdDiffUnitTesting = false;          # Run unit tests to prove correct work
 wfLoadExtension( 'Interwiki' );
 $wgGroupPermissions['sysop']['interwiki'] = true;    // To grant sysops permissions to edit interwiki data
 $wgImportSources = [ 'sourcewiki', 'commons', 'arxiv' ];
+
+
+
+
+$wgJsonFormsDisableSidebarLink=false;    // extension JsonForms must not interfere with the sidebar
 
 
 
