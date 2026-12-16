@@ -254,7 +254,7 @@ $wgImportSources = [ 'sourcewiki', 'commons', 'arxiv' ];
 
 
 
-$wgJsonFormsDisableSidebarLink=false;    // extension JsonForms must not interfere with the sidebar
+$wgJsonFormsDisableSidebarLink=true;    // extension JsonForms must not interfere with the sidebar
 
 
 
