@@ -88,12 +88,16 @@
 			"name": "Draft_talk"
 		}
 	],
-	"Hooks": {
-		"SkinTemplateNavigation::Universal": "DanteTabsHooks::onSkinTemplateNavigationUniversal"
-	},
-	"AutoloadClasses": {
-		"DanteTabsHooks": "includes/DanteTabsHooks.php"
-	},
+  "HookHandlers": {
+    "moreMenu": { "class": "DanteTabsMoreMenu" }
+  },
+  "Hooks": {
+    "SkinTemplateNavigation::Universal": [ "DanteTabsHooks::onSkinTemplateNavigationUniversal", "moreMenu" ]
+  },
+  "AutoloadClasses": {
+    "DanteTabsHooks": "includes/DanteTabsHooks.php",
+    "DanteTabsMoreMenu": "includes/DanteTabsMoreMenu.php"
+  },
 	"MessagesDirs": {
 		"DanteTabs": ["i18n"]
 	},
