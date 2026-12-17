@@ -4,6 +4,18 @@ require_once ("DanteCommon.php");
 require_once ("extensions/DanteCommon/ServiceEndpointHelper.php");
 require_once ("extensions/DanteCommon/PageCollection.php");
 
+/** Text field which asks the password manager Bitwarden not to fill it; needed since HTMLForm drops attributes it does not know */
+class DanteNoAutofillTextField extends MediaWiki\HTMLForm\Field\HTMLTextField {
+
+  /**
+   * Additional data attributes of the input element.
+   *
+   * @return array Attribute name => value
+   */
+  protected function getDataAttribs () { return [ 'data-bwignore' => 'true' ]; }   // NOTE: Bitwarden 2026.10.2 to 2026.11.2 honors this only with a setting which released versions do not show
+
+}
+
 
 class DanteDump extends DanteSpecialPage {
 
@@ -12,10 +24,9 @@ public function __construct () { parent::__construct( 'DanteDump', 'dante-dump' 
 // page provides hint to read-only mode engine that it will not write
 public function doesWrites():bool {return false;}
 
-// a password entered in the form replaces the encryption password from the preferences for this dump
+// add the form input which the commands need: encryption password, SCP credentials, preferences to be dumped
 protected function adjustEnvironment ( array $env ): array {
-  $pw = $this->getRequest()->getVal ( 'encpw', '' );
-  if ( $pw !== '' ) { $env['LOCAL_FILE_ENC'] = $pw; }
+  if ( $this->getRequest()->getCheck ( 'encrypted' ) ) { $env['LOCAL_FILE_ENC'] = $this->getRequest()->getVal ( 'encpw', '' ); }   // always entered manually, no stored password
 
   // target SSH / SCP: credentials go into the environment, not into the command, so they are neither shown in the progress display nor visible in the process list
   if ( $this->getRequest()->getVal ( 'target' ) === 'ssh' ) {
@@ -36,11 +47,12 @@ private function requireScpInput (): void {
   DanteCommon::hostKeyOption ( $this->getUser(), $request->getCheck ( 'scpSkipHostKey' ) );   // throws if the host key fingerprint is missing in the preferences and the check is not skipped
 }
 
-// stop before any work if encryption is selected but no password is available: openssl would silently encrypt with the empty password
+// stop before any work if encryption is selected without a password, since openssl would silently encrypt with the empty password, or with two different entries
 private function requireEncryptionPassword ( $enc ): void {
   if ( !$enc ) { return; }
-  $env = $this->adjustEnvironment ( DanteCommon::getEnvironmentUser ( $this->getUser() ) );
-  if ( ( $env['LOCAL_FILE_ENC'] ?? '' ) === '' ) { throw new Exception ( "Encryption is selected, but there is no password: enter one in the form or set it in Special:Preferences, tab DanteWiki" ); }
+  $pw = $this->getRequest()->getVal ( 'encpw', '' );
+  if ( $pw === '' )                                              { throw new Exception ( "Encryption is selected, but no password was entered" ); }
+  if ( $pw !== $this->getRequest()->getVal ( 'encpw2', '' ) )    { throw new Exception ( "The two entries of the encryption password do not match" ); }
 }
 
 // true only for our own manifests: a pc_ file directly in the temp directory, as written by PageCollection::makeManifest; form input naming other files is rejected
@@ -89,10 +101,10 @@ protected function showForm (): void {
 
 
 /**
- * Read the form fields common to all dumps (see commonFields) and check that a password is available if encryption is selected.
+ * Read the form fields common to all dumps (see commonFields) and check the password if encryption is selected.
  *
  * @return array [tag, target, zip, enc, bucketName]; zip and enc are "1" if checked and false otherwise, bucketName comes from the preferences
- * @throws Exception if encryption is selected without a password
+ * @throws Exception if encryption is selected without a password or with two different entries
  */
 private function readCommonFields (): array {
   $request    = $this->getRequest();
@@ -392,10 +404,12 @@ private function scpFields (): array {
 }
 
 
-const TAG =  [ 'section' => 'header', 'class' => 'HTMLTextField', 'size' => 20, 'label' => 'Identifying Tag', 'name' => 'tag', 'type' => 'text', 'default' => 'dump', 'pattern' => '[A-Za-z0-9_-]+', 'title' => 'Enter a tag which shows up as part of the name of the dump' ];
+const TAG =  [ 'section' => 'header', 'class' => 'DanteNoAutofillTextField', 'size' => 20, 'label' => 'Identifying Tag', 'name' => 'tag', 'type' => 'text', 'default' => 'dump', 'autocomplete' => 'off', 'pattern' => '[A-Za-z0-9_-]+', 'title' => 'Enter a tag which shows up as part of the name of the dump' ];   // Bitwarden would take it for the user name belonging to the encryption password
 const ZIP =  [ 'section' => 'features',  'class' => 'HTMLCheckField',  'label' => 'Compress',   'name' => 'compressed', 'type' => 'check' , 'default' => true ];
-const ENC =  [ 'section' => 'features',  'class' => 'HTMLCheckField',  'label' => 'Encrypt',    'name' => 'encrypted',  'type' => 'check' , 'help-message' => 'help-enc', 'default' => true ];
-const ENCPW = [ 'section' => 'features', 'type' => 'password', 'label' => 'Password', 'name' => 'encpw', 'size' => 30, 'help-message' => 'help-encpw', 'autocomplete' => 'new-password' ];   // empty: use the password from the preferences; never prefilled, so the stored password does not appear in the page source
+const ENC =  [ 'section' => 'features',  'class' => 'HTMLCheckField',  'label' => 'Encrypt',    'name' => 'encrypted',  'type' => 'check' , 'help-message' => 'help-enc', 'default' => false ];
+// password fields; cssclass dante-enc-field lets ext.DanteBackup.specialpage.js show them only while Encrypt is checked; not required here, since hidden fields would block the submit; requireEncryptionPassword checks them on the server
+const ENCPW  = [ 'section' => 'features', 'type' => 'password', 'label' => 'Password',        'name' => 'encpw',  'size' => 30, 'cssclass' => 'dante-enc-field', 'autocomplete' => 'new-password' ];   // entered every time, never stored or prefilled
+const ENCPW2 = [ 'section' => 'features', 'type' => 'password', 'label' => 'Repeat Password', 'name' => 'encpw2', 'size' => 30, 'cssclass' => 'dante-enc-field', 'autocomplete' => 'new-password' ];   // a typing error would make the dump unusable
 
 /**
  * Form fields common to all dumps: tag, target and features; read by readCommonFields.
@@ -404,7 +418,7 @@ const ENCPW = [ 'section' => 'features', 'type' => 'password', 'label' => 'Passw
  * @return array HTMLForm descriptor
  */
 private function commonFields (): array {
-  return [ 'tag' => self::TAG, 'radio' => self::TARGET_SELECTOR, ...$this->scpFields (), 'zip' => self::ZIP, 'enc' => self::ENC, 'encpw' => self::ENCPW ];   // TARGET before FEATURES in all forms
+  return [ 'tag' => self::TAG, 'radio' => self::TARGET_SELECTOR, ...$this->scpFields (), 'zip' => self::ZIP, 'enc' => self::ENC, 'encpw' => self::ENCPW, 'encpw2' => self::ENCPW2 ];   // TARGET before FEATURES in all forms
 }
 
 

@@ -19,9 +19,10 @@ public function __construct() {parent::__construct( 'DanteRestore', 'dante-resto
 // page provides hint to read-only mode engine that it might do a write
 public function doesWrites() {return true;}
 
-// SCP credentials go into the environment, not into the command, so they are neither shown in the progress display nor visible in the process list
+// passwords and SCP credentials go into the environment, not into the command, so they are neither shown in the progress display nor visible in the process list
 protected function adjustEnvironment ( array $env ): array {
   $request = $this->getRequest();
+  if ( $request->getVal ( 'encpw', '' ) !== '' ) { $env['LOCAL_FILE_ENC'] = $request->getVal ( 'encpw' ); }   // sent only for an encrypted file; always entered manually, no stored password
   if ( $request->getVal ( 'scpUser' ) === null ) { return $env; }   // only for the SCP form
   $env['DANTE_SCP_USER'] = $request->getVal ( 'scpUser' );
   $env['DANTE_SCP_PW']   = $request->getVal ( 'scpPassword', '' );   // always entered manually, no fallback to a stored password
@@ -104,6 +105,17 @@ private static function dumpType ( string $name ): ?string {
 }
 
 
+/**
+ * Password field for decrypting the selected file; ext.DanteBackup.restore shows it only while a file with suffix .aes is selected.
+ * Not required here, since the hidden field would block the submit for unencrypted files; requireDecryptionPassword checks it on the server.
+ *
+ * @param string $section Section of the form in which the field appears
+ * @return array HTMLForm descriptor with this single field
+ */
+private static function decryptionField ( string $section ): array {
+  return [ 'encpw' => [ 'type' => 'password', 'name' => 'encpw', 'label' => 'Decryption Password', 'section' => $section, 'size' => 30, 'cssclass' => 'dante-enc-field', 'autocomplete' => 'new-password' ] ];   // entered every time, never stored or prefilled
+}
+
 
 protected function showForm  (): void  {
   // send post data to THIS url and add action=submit to the URL so we can distinguish showing this page from submitting data to it
@@ -117,7 +129,7 @@ protected function showForm  (): void  {
   // FORM PART: LOCAL FILE
   $out->addHTML ("<h2>Restore from Local File</h2>");   
   $out->addHTML ("<details><summary>Restore by selecting a local file on your computer</summary>"); 
-  $form = [ 'xmlimport' => ['type' => 'file','name' => 'xmlimport', 'accept' => [ 'application/xml', 'text/xml', 'application/x-gzip-compressed', 'application/gzip', 'application/x-tar', 'application/json', 'application/octet-stream' ], 'section' => 'select-local-file', 'required' => true, ] ];
+  $form = [ 'xmlimport' => ['type' => 'file','name' => 'xmlimport', 'section' => 'select-local-file', 'required' => true, ] ] + self::decryptionField ( 'select-local-file' );   // no accept filter: browsers grey out dump files whose type the operating system does not know, e.g. .aes or .sql on macOS; checkName checks the name on the server
   self::standardForm ($form, $action, "LOCAL", "Restore from file");
   $out->addHTML ("</details>");
 
@@ -125,14 +137,14 @@ protected function showForm  (): void  {
   $out->addHTML ("<h2>Restore from AWS S3</h2>");          
   $out->addHTML ("<details><summary>Restore by selecting a file from the configured AWS S3 storage</summary>");  
   $out->addHTML ("The type (Pages, Database, Files, Preferences) determines the restored elements. Preferences are always restored for the user who is logged in.");
-  $form = [ 'awsRadio'  => [ 'type' => 'radio', 'section' => 'restore-from-aws', 'options' => $this->getFileArray (),   'name' => 'awsRadio', 'required' => true  ] ];
+  $form = [ 'awsRadio'  => [ 'type' => 'radio', 'section' => 'restore-from-aws', 'options' => $this->getFileArray (),   'name' => 'awsRadio', 'required' => true  ] ] + self::decryptionField ( 'restore-from-aws' );
   self::standardForm ($form, $action, "AWS", "Restore from AWS");
   $out->addHTML ("</details>");
 
   // FORM PART: Internet URL
   $out->addHTML ("<h2>Restore from an Internet URL</h2>");   
   $out->addHTML ("<details><summary>Restore from a file defined by an Internet URL</summary>"); 
-  $form = [ 'url' => [ 'type' => 'text', 'name' => 'url', 'label-message' => 'label-textfield', 'section' => 'restore-from-url',  'required' => true,  ] ];
+  $form = [ 'url' => [ 'type' => 'text', 'name' => 'url', 'label-message' => 'label-textfield', 'section' => 'restore-from-url',  'required' => true,  ] ] + self::decryptionField ( 'restore-from-url' );
   self::standardForm ($form, $action, "URL", "Restore from URL");
    $out->addHTML ("</details>");
 
@@ -147,9 +159,10 @@ protected function showForm  (): void  {
            + [ 'scpPassword' => [ 'type' => 'password', 'name' => 'scpPassword', 'label' => 'SCP Password', 'section' => 'restore-from-scp', 'required' => true, 'autocomplete' => 'new-password' ] ]   // entered every time, never stored or prefilled
            + [ 'scpSkipHostKey' => [ 'type' => 'check', 'name' => 'scpSkipHostKey', 'label' => 'Skip Host Key Check', 'section' => 'restore-from-scp' ] ]   // applies to Load and to the restore; never checked by default
            + [ 'scpLoad'     => [ 'type' => 'info',     'raw' => true, 'section' => 'restore-from-scp',
-                                  'default' => '<button type="button" id="dante-scp-load">Load</button><div id="dante-scp-list"></div>' ] ];   // ext.DanteBackup.restore fills the list with radio buttons named scpFile
+                                  'default' => '<button type="button" id="dante-scp-load">Load</button><div id="dante-scp-list"></div>' ] ]   // ext.DanteBackup.restore fills the list with radio buttons named scpFile
+           + self::decryptionField ( 'restore-from-scp' );
   self::standardForm ($form, $action, "SCP", "Restore via SCP");
-  $out->addModules ( [ 'ext.DanteBackup.restore' ] );   // JS for the Load button
+  $out->addModules ( [ 'ext.DanteBackup.restore' ] );   // JS for the Load button and for the decryption password in all forms
   $out->addHTML ("</details>");
 
   // FORM PART: GITHUB
@@ -194,7 +207,7 @@ protected function getSpecificCommands ( $formId ): mixed {
 
     case 'formId_URL':
       $url = $request->getVal ("url");
-      $arr = self::getCommandsURL ( $url, $this->getUser() );   
+      $arr = $this->getCommandsURL ( $url );   
       break;
 
     case 'formId_GITHUB':
@@ -259,6 +272,18 @@ private static function checkName ($fileName) {
 private static function requireRestoreRight ( string $type, User $user ): void {
   $right = [ "sql" => 'dante-dbrestore', "json" => 'editmyoptions' ][$type] ?? null;
   if ( $right !== null && !$user->isAllowed ( $right ) ) { throw new PermissionsError ( $right ); }
+}
+
+
+/**
+ * Stop before any work if the selected file is encrypted but no password was entered.
+ *
+ * @param bool $enc Whether the file is encrypted, as determined by checkName
+ * @return void
+ * @throws Exception if the password is missing
+ */
+private function requireDecryptionPassword ( bool $enc ): void {
+  if ( $enc && $this->getRequest()->getVal ( 'encpw', '' ) === '' ) { throw new Exception ( "The selected file is encrypted, but no decryption password was entered" ); }
 }
 
 
@@ -355,7 +380,7 @@ private static function getPreferencesRestoreCommands ( string $source, $zip, $e
  * @param array $upload Entry of $_FILES for the uploaded file, with keys name, type, size, tmp_name, error
  * @return DanteCommand[]
  * @throws PermissionsError if the user lacks an additional right needed for the type of the dump, see requireRestoreRight
- * @throws Exception if the upload cannot be kept
+ * @throws Exception if the password for an encrypted file is missing or the upload cannot be kept
  */
 private function getCommandsLOCAL ( array $upload ): array {
 
@@ -370,6 +395,7 @@ private function getCommandsLOCAL ( array $upload ): array {
   try { [$type, $enc, $zip] = self::checkName ( $upload['name'] ); }
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $upload['name'] ) ) ]; }  
   self::requireRestoreRight ( $type, $this->getUser() );
+  $this->requireDecryptionPassword ( $enc );
 
   // keep the upload under a fresh name
   $fileName = tempnam ( sys_get_temp_dir(), "dante_restore_" );
@@ -396,6 +422,7 @@ private function getCommandsAWS ($fileName) {
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $fileName ) ) ]; }   
 
   self::requireRestoreRight ( $type, $this->getUser() );
+  $this->requireDecryptionPassword ( $enc );
   $env = DanteCommon::getEnvironmentUser ($this->getUser());
 
   $bucketName = $env["AWS_BUCKET_NAME"];  // TODO: move to a configurable preference which may override. needs similar stuff as in scp for listing this
@@ -403,11 +430,9 @@ private function getCommandsAWS ($fileName) {
   danteLog ("DanteBackup", "getCommandsAWS: doImportAWS: $fileName, enc:" .print_r ($enc, true). " zip: ". print_r($zip,true)."\n");
   danteLog ("DanteBackup", "we have " . ($enc ? "ENC " : " NO-ENC ") . "  "  . ($zip ? "ZIP" : " NO-ZIp" )  . "\n");
 
-  // TODO aesPassword !!!!!!
   //  cmdZipEncRestore ("/opt/myenv/bin/aws s3 cp s3://$bucketName/$fileName - | ", " php $IP/maintenance/importDump.php --namespaces '8' --debug 2>&1 ", $zip, $enc);
 
   danteLog ("DanteBackup", "\n Selected file is $fileName \n");
-
 
   $cmd    = [];
   $source = "/opt/myenv/bin/aws s3 cp " . escapeshellarg ( "s3://$bucketName/$fileName" ) . " - | ";   // quoted for injection security
@@ -420,17 +445,18 @@ private function getCommandsAWS ($fileName) {
 
 
 // generate the commands for restoring from the file at $url
-public static function getCommandsURL ($url, $user) {
+private function getCommandsURL ($url) {
   try { [$type, $enc, $zip] = self::checkName ($url); }  
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $url ) ) ]; }  
-  self::requireRestoreRight ( $type, $user );
+  self::requireRestoreRight ( $type, $this->getUser() );
+  $this->requireDecryptionPassword ( $enc );
 
   $cmd    = [];
   $cmd[]  = new DanteStringCommand ( "echo " . escapeshellarg ( $url ) );
   $source = "curl -sS -L --fail " . escapeshellarg ( $url ) . " | ";
   // -L follows redirects; --fail makes an HTTP error fail the step (exit code via pipefail) instead of feeding the error page into the restore; -sS hides the progress meter but still shows errors; URL quoted, since it comes from the request
 
-  $cmd = array_merge ( $cmd, self::getRestoreCommands ( $type, $source, $zip, $enc, $user ) );   // according to the type of the file
+  $cmd = array_merge ( $cmd, self::getRestoreCommands ( $type, $source, $zip, $enc, $this->getUser() ) );   // according to the type of the file
 
   return $cmd;
 }
@@ -443,13 +469,14 @@ public static function getCommandsURL ($url, $user) {
  * @param string $host Host name, optionally with :port
  * @param string $path Absolute path, or relative to the home directory of the SCP user
  * @return DanteCommand[]
- * @throws Exception on an illegal host; an unsupported file type is reported by an echo command
+ * @throws Exception on an illegal host or a missing password for an encrypted file; an unsupported file type is reported by an echo command
  */
 private function getCommandsSCP ( string $host, string $path ): array {
   DanteCommon::checkScpHost ( $host );
   try { [$type, $enc, $zip] = self::checkName ( $path ); }  // throws exception if incompatible file selected
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $path ) ) ]; }   
   self::requireRestoreRight ( $type, $this->getUser() );
+  $this->requireDecryptionPassword ( $enc );
   $url =DanteCommon::scpUrl ( "scp", $host, $path );
 
   $cmd    = [ new DanteStringCommand ( "echo " . escapeshellarg ( "Restoring from SCP: $host:$path" ) ) ];

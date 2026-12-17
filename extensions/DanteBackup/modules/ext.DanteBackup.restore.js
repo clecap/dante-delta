@@ -1,4 +1,4 @@
-// SCP restore in Special:DanteRestore: the Load button lists the dump files in the SCP directory as radio buttons named scpFile
+// Special:DanteRestore: the Load button lists the dump files in the SCP directory as radio buttons named scpFile; all forms ask for a password if the selected file is encrypted
 
 /**
  * Create an element with a class and a text; text only, so names from the remote host cannot inject HTML.
@@ -41,6 +41,33 @@ function showListing ( list, result ) {
 }
 
 /**
+ * Name of the file currently selected in a restore form.
+ *
+ * @param {HTMLFormElement} form Form for a local file, AWS S3, URL or SCP
+ * @return {string} File name or URL, empty if nothing is selected
+ */
+function selectedFileName ( form ) {
+  const file  = form.querySelector ( "input[name='xmlimport']" );
+  const url   = form.querySelector ( "input[name='url']" );
+  const radio = form.querySelector ( "input[name='awsRadio']:checked, input[name='scpFile']:checked" );
+  if ( file ) { return file.files.length ? file.files[0].name : ""; }
+  if ( url )  { return url.value.trim (); }
+  return radio ? radio.value : "";
+}
+
+/**
+ * Show the decryption password of a form only while an encrypted file (suffix .aes) is selected.
+ *
+ * @param {HTMLFormElement} form A restore form containing the password field encpw
+ */
+function toggleDecryptField ( form ) {
+  const on = selectedFileName ( form ).endsWith ( ".aes" );
+  const pw = form.querySelector ( "input[name='encpw']" );
+  form.querySelectorAll ( ".dante-enc-field" ).forEach ( ele => { ele.hidden = !on; } );
+  pw.required = on;  pw.disabled = !on;   // a hidden field is disabled, so it neither blocks the submit nor sends a password
+}
+
+/**
  * Fetch the listing for the values currently entered in the SCP form and show it.
  *
  * @param {HTMLButtonElement} button The Load button inside the SCP form
@@ -62,9 +89,18 @@ async function loadListing ( button ) {
     showListing ( list, { ok: false, error: "Could not load the listing: " + e.message } );   // e.g. no JSON because the permission check failed
   } finally {
     button.disabled = false;
+    toggleDecryptField ( form );   // the first file of the listing is preselected without an event
   }
 }
 
 // wire up the Load button, if the SCP form is on this page
 const loadButton = document.getElementById ( "dante-scp-load" );
 if ( loadButton ) { loadButton.addEventListener ( "click", () => loadListing ( loadButton ) ); }
+
+// wire up the decryption password in every form which has one; listening at the form also covers the SCP radio buttons created later
+document.querySelectorAll ( "form" ).forEach ( form => {
+  if ( !form.querySelector ( "input[name='encpw']" ) ) { return; }
+  [ "change", "input" ].forEach ( type => form.addEventListener ( type, () => toggleDecryptField ( form ) ) );
+  window.addEventListener ( "pageshow", () => toggleDecryptField ( form ) );   // the browser may restore the selection when going back
+  toggleDecryptField ( form );
+} );

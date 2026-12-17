@@ -14,7 +14,6 @@ public static function onGetPreferences ( $user, &$preferences ) {
     $preferences['aws-secretaccesskey'] = ['type' => 'text',  'section' => 'dante-bu/aws', 'label-message' => 'aws-prefs-label-skey',    'help-message' => 'aws-prefs-skey'];
     $preferences['aws-bucketname']      = ['type' => 'text',  'section' => 'dante-bu/aws', 'label-message' => 'aws-prefs-label-bucket',  'help-message' => 'aws-prefs-bucket'];
     $preferences['aws-region']          = ['type' => 'text',  'section' => 'dante-bu/aws', 'label-message' => 'aws-prefs-label-region',  'help-message' => 'aws-prefs-region'];
-    $preferences['aws-encpw']           = ['type' => 'text',  'section' => 'dante-bu/aws', 'label-message' => 'aws-prefs-label-encpw',   'help-message' => 'aws-prefs-encpw'];
 
     $preferences['ssh-host']            = ['type' => 'text',  'section' => 'dante-bu/ssh', 'label-message' => 'prefs-label-ssh-host',         'help-message' => 'prefs-ssh-host'];
     $preferences['ssh-host-pubsha256']  = ['type' => 'text',  'section' => 'dante-bu/ssh', 'label-message' => 'prefs-label-ssh-host-pubsha256', 'help-message' => 'prefs-ssh-host-pubsha256'];   // pins the host key, used by curl --hostpubsha256
@@ -22,7 +21,6 @@ public static function onGetPreferences ( $user, &$preferences ) {
     $preferences['ssh-dump-pw']         = ['type' => 'text',  'section' => 'dante-bu/ssh', 'label-message' => 'prefs-label-ssh-dump-pw',      'help-message' => 'prefs-ssh-dump-pw'];
     $preferences['ssh-restore-user']    = ['type' => 'text',  'section' => 'dante-bu/ssh', 'label-message' => 'prefs-label-ssh-restore-user', 'help-message' => 'prefs-ssh-restore-user'];
     $preferences['ssh-restore-pw']      = ['type' => 'text',  'section' => 'dante-bu/ssh', 'label-message' => 'prefs-label-ssh-restore-pw',   'help-message' => 'prefs-ssh-restore-pw'];
-    $preferences['ssh-encpw']           = ['type' => 'text',  'section' => 'dante-bu/ssh', 'label-message' => 'prefs-label-ssh-encpw',        'help-message' => 'prefs-ssh-encpw'];
 
     $preferences['git-repository']       = ['type' => 'text',  'section' => 'dante-bu/git', 'label-message' => 'prefs-label-git-repository',    'help-message' => 'prefs-git-repository'];
     $preferences['git-branch']           = ['type' => 'text',  'section' => 'dante-bu/git', 'label-message' => 'prefs-label-git-branch',        'help-message' => 'prefs-git-branch'];

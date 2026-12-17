@@ -71,18 +71,17 @@ public static function gitAuthUrl ( string $url, string $token ): string {
 }
 
 
+// the encryption password is not part of it: it is never stored, the special pages add it as LOCAL_FILE_ENC from their form, see adjustEnvironment there
 public static function getEnvironmentUser (User $user) {
   global $wgDBadminpassword;                                                                    // password of the installer user, which mysqldump and mysql use in dump and restore
   $accessKey        = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-accesskey' );
   $secretAccessKey  = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-secretaccesskey' );
   $awsRegion        = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-region' );
   $awsBucketName    = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-bucketname' );
-  $awsEncPW         = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption ( $user, 'aws-encpw' );
   return array ( "AWS_ACCESS_KEY_ID"     => "$accessKey", 
                  "AWS_SECRET_ACCESS_KEY" => "$secretAccessKey", 
                  "AWS_REGION"            => "$awsRegion",
                  "AWS_BUCKET_NAME"       => "$awsBucketName",
-                 "LOCAL_FILE_ENC"        => "$awsEncPW",
                  "MYSQL_PWD"             => "$wgDBadminpassword"     // read by mysqldump / mysql, keeps the password out of the process list
                );
 }
