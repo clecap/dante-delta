@@ -82,6 +82,30 @@ function toggleScpFields ( form ) {
   form.querySelectorAll ( ".dante-scp-field" ).forEach ( ele => { ele.hidden = !( ssh && ssh.checked ); } );
 }
 
+/**
+ * Show the password fields of a form only while Encrypt is checked, and check that both entries are the same.
+ *
+ * @param {HTMLFormElement} form A dump form containing the Encrypt checkbox
+ */
+function toggleEncFields ( form ) {
+  const on = form.querySelector ( "input[name='encrypted']" ).checked;
+  form.querySelectorAll ( ".dante-enc-field" ).forEach ( ele => { ele.hidden = !on; } );
+
+  // hidden fields are disabled, so they neither block the submit nor send a password
+  const pw  = form.querySelector ( "input[name='encpw']" );
+  const pw2 = form.querySelector ( "input[name='encpw2']" );
+  [ pw, pw2 ].forEach ( ele => { ele.required = on;  ele.disabled = !on; } );
+  pw2.setCustomValidity ( pw.value === pw2.value ? "" : "The passwords do not match" );   // blocks the submit and is shown by the browser
+}
+
+// wire up every dump form with an Encrypt checkbox; done before wireup, so a failure there cannot prevent it
+document.querySelectorAll ( "form" ).forEach ( form => {
+  if ( !form.querySelector ( "input[name='encrypted']" ) ) { return; }
+  [ "encrypted", "encpw", "encpw2" ].forEach ( name => form.querySelector ( `input[name='${name}']` ).addEventListener ( "input", () => toggleEncFields ( form ) ) );
+  window.addEventListener ( "pageshow", () => toggleEncFields ( form ) );   // the browser may restore the checkbox when going back
+  toggleEncFields ( form );
+} );
+
 // wire up every dump form with target radio buttons; done before wireup, so a failure there cannot prevent it
 document.querySelectorAll ( "form" ).forEach ( form => {
   if ( !form.querySelector ( "input[name='target']" ) ) { return; }

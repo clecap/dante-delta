@@ -4,6 +4,18 @@ require_once ("DanteCommon.php");
 require_once ("extensions/DanteCommon/ServiceEndpointHelper.php");
 require_once ("extensions/DanteCommon/PageCollection.php");
 
+/** Text field which asks the password manager Bitwarden not to fill it; needed since HTMLForm drops attributes it does not know */
+class DanteNoAutofillTextField extends MediaWiki\HTMLForm\Field\HTMLTextField {
+
+  /**
+   * Additional data attributes of the input element.
+   *
+   * @return array Attribute name => value
+   */
+  protected function getDataAttribs () { return [ 'data-bwignore' => 'true' ]; }   // NOTE: Bitwarden 2026.10.2 to 2026.11.2 honors this only with a setting which released versions do not show
+
+}
+
 
 class DanteDump extends DanteSpecialPage {
 
@@ -12,16 +24,18 @@ public function __construct () { parent::__construct( 'DanteDump', 'dante-dump' 
 // page provides hint to read-only mode engine that it will not write
 public function doesWrites():bool {return false;}
 
-// a password entered in the form replaces the encryption password from the preferences for this dump
+// add the form input which the commands need: encryption password, SCP credentials, preferences to be dumped
 protected function adjustEnvironment ( array $env ): array {
-  $pw = $this->getRequest()->getVal ( 'encpw', '' );
-  if ( $pw !== '' ) { $env['LOCAL_FILE_ENC'] = $pw; }
+  if ( $this->getRequest()->getCheck ( 'encrypted' ) ) { $env['LOCAL_FILE_ENC'] = $this->getRequest()->getVal ( 'encpw', '' ); }   // always entered manually, no stored password
 
   // target SSH / SCP: credentials go into the environment, not into the command, so they are neither shown in the progress display nor visible in the process list
   if ( $this->getRequest()->getVal ( 'target' ) === 'ssh' ) {
     $env['DANTE_SCP_USER'] = $this->getRequest()->getVal ( 'scpUser', '' );
     $env['DANTE_SCP_PW']   = $this->getRequest()->getVal ( 'scpPassword', '' );   // always entered manually, no stored password
   }
+
+  // dump of the user preferences: they contain credentials, so they go into the environment as well, see commandPreferences
+  if ( $this->getRequest()->getVal ( 'wpFormIdentifier' ) === 'formId_prefs' ) { $env['DANTE_USER_PREFS'] = $this->preferencesJson (); }
   return $env;
 }
 
@@ -33,11 +47,12 @@ private function requireScpInput (): void {
   DanteCommon::hostKeyOption ( $this->getUser(), $request->getCheck ( 'scpSkipHostKey' ) );   // throws if the host key fingerprint is missing in the preferences and the check is not skipped
 }
 
-// stop before any work if encryption is selected but no password is available: openssl would silently encrypt with the empty password
+// stop before any work if encryption is selected without a password, since openssl would silently encrypt with the empty password, or with two different entries
 private function requireEncryptionPassword ( $enc ): void {
   if ( !$enc ) { return; }
-  $env = $this->adjustEnvironment ( DanteCommon::getEnvironmentUser ( $this->getUser() ) );
-  if ( ( $env['LOCAL_FILE_ENC'] ?? '' ) === '' ) { throw new Exception ( "Encryption is selected, but there is no password: enter one in the form or set it in Special:Preferences, tab DanteWiki" ); }
+  $pw = $this->getRequest()->getVal ( 'encpw', '' );
+  if ( $pw === '' )                                              { throw new Exception ( "Encryption is selected, but no password was entered" ); }
+  if ( $pw !== $this->getRequest()->getVal ( 'encpw2', '' ) )    { throw new Exception ( "The two entries of the encryption password do not match" ); }
 }
 
 // true only for our own manifests: a pc_ file directly in the temp directory, as written by PageCollection::makeManifest; form input naming other files is rejected
@@ -80,8 +95,27 @@ protected function showForm (): void {
   self::maskPages          ( $out, $action );
   self::maskFiles          ( $out, $action );
   self::maskDatabaseTables ( $out, $action );  // shown to all; the right dante-dbdump is checked on execution, see getSpecificCommands
+  self::maskPreferences    ( $out, $action );  // keep last: ext.DanteBackup.specialpage.js finds fields by id, which repeat in every form, and takes the first
 }
 
+
+
+/**
+ * Read the form fields common to all dumps (see commonFields) and check the password if encryption is selected.
+ *
+ * @return array [tag, target, zip, enc, bucketName]; zip and enc are "1" if checked and false otherwise, bucketName comes from the preferences
+ * @throws Exception if encryption is selected without a password or with two different entries
+ */
+private function readCommonFields (): array {
+  $request    = $this->getRequest();
+  $tag        = $request->getVal ( 'tag' );                    danteLog ("DanteBackup", "tag $tag \n");                  // identifying tag
+  $target     = $request->getVal ( 'target' );                 danteLog ("DanteBackup", "target $target \n");            // aws ssh client window server
+  $zip        = $request->getVal ( 'compressed' ) ?? false;    danteLog ("DanteBackup", "zip $zip \n");                  // "1" if checked, null otherwise
+  $enc        = $request->getVal ( 'encrypted' )  ?? false;    danteLog ("DanteBackup", "enc $enc \n");                  // "1" if checked, null otherwise
+  $bucketName = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption( $this->getUser(), 'aws-bucketname' );   danteLog ("DanteBackup", "bucketName $bucketName\n");
+  $this->requireEncryptionPassword ( $enc );
+  return [ $tag, $target, $zip, $enc, $bucketName ];
+}
 
 
 // generate the command for the PagesFiles option
@@ -89,22 +123,14 @@ private function commandPagesFiles () {
   global $IP;
   $request = $this->getRequest();
 
-  $tag         = $request->getVal ( 'tag' );                    danteLog ("DanteBackup", "tag $tag \n");                  // identifying tag
+  [ $tag, $target, $zip, $enc, $bucketName ] = $this->readCommonFields ();
   $srces       = $request->getVal ( 'srces' );                  danteLog ("DanteBackup", "srces $srces \n");
   $srcFeatures = $request->getVal ( 'srcFeatures' );            danteLog ("DanteBackup", "srcFeatures $srcFeatures \n");  // currentversion  allrevisions
   $files       = $request->getVal ( 'files' );                  danteLog ("DanteBackup", "files $files \n");              // nofiles metadata separate include
-  $target      = $request->getVal ( 'target' );                 danteLog ("DanteBackup", "target $target \n");            // aws ssh client window server
-  $zip         = $request->getVal ( 'compressed' ) ?? false;    danteLog ("DanteBackup", "zip $zip \n");                  // "1" if checked, null otherwise
-  $enc         = $request->getVal ( 'encrypted' )  ?? false;    danteLog ("DanteBackup", "enc $enc \n");                  // "1" if checked, null otherwise
-  $this->requireEncryptionPassword ( $enc );
 
   // check the target and its input before the spec file is created, so a wrong target or incomplete SCP data leaves no temporary file behind
   if ( !in_array ( $target, [ "aws", "ssh", "client", "window", "server" ], true ) ) { throw new Exception ( "Target '$target' is not supported" ); }
   if ( $target === "ssh" ) { $this->requireScpInput (); }
-
-  // get the values stored in the preferences
-  $bucketName       = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption( $this->getUser(), 'aws-bucketname' );
-  danteLog ("DanteBackup", "bucketName $bucketName\n");
 
   switch ( $srcFeatures ) {
     case     "currentversion":    $fullOpt = "--current"; break;
@@ -138,23 +164,15 @@ private function commandPagesFiles () {
 
 
 private function commandDB () {
-  global $IP;
-  $request = $this->getRequest();
-
-  $tag         = $request->getVal ( 'tag' );                    danteLog ("DanteBackup", "tag $tag \n");                  // identifying tag
-  $target      = $request->getVal ( 'target' );                 danteLog ("DanteBackup", "target $target \n");            // aws ssh client window server
-  $zip         = $request->getVal ( 'compressed' ) ?? false;    danteLog ("DanteBackup", "zip $zip \n");                  // "1" if checked, null otherwise
-  $enc         = $request->getVal ( 'encrypted' )  ?? false;    danteLog ("DanteBackup", "enc $enc \n");                  // "1" if checked, null otherwise
-  $this->requireEncryptionPassword ( $enc );
+  [ $tag, $target, $zip, $enc, $bucketName ] = $this->readCommonFields ();
 
   // dump the complete MediaWiki database; --single-transaction gives a consistent snapshot without locking InnoDB tables, --default-character-set=binary keeps text bytes unchanged
-  global $wgDBname, $wgDBserver, $wgDBuser;
-  $dumpCommand = "mysqldump --skip-ssl --single-transaction --default-character-set=binary --host=" . escapeshellarg ($wgDBserver) . " --user=" . escapeshellarg ($wgDBuser) . " " . escapeshellarg ($wgDBname);   // password comes from MYSQL_PWD in the environment, see DanteCommon::getEnvironmentUser
+  global $wgDBname, $wgDBserver, $wgDBadminuser;
+  $dumpCommand = "mysqldump --skip-ssl --single-transaction --default-character-set=binary --host=" . escapeshellarg ($wgDBserver) . " --user=" . escapeshellarg ($wgDBadminuser) . " " . escapeshellarg ($wgDBname);   // password comes from MYSQL_PWD in the environment, see DanteCommon::getEnvironmentUser
   $dumpCommand = self::wrap ($dumpCommand, $zip, $enc );   
   danteLog ("DanteBackup", "\nDanteDump: wrapped dumpCommand is: " . $dumpCommand);   // add pipefail, compression and encryption as selected
 
   $archiveName = $this->archiveName ( $tag, "", "sql", $zip, $enc );   // the .sql suffix lets DanteRestore recognize it as database dump
-  $bucketName  = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption( $this->getUser(), 'aws-bucketname' );
 
   // --skip-ssl
   // --single-transaction:  take a consistent snapshot withut locking the tables 
@@ -167,17 +185,60 @@ private function commandDB () {
 
 // generate the commands for dumping the uploaded files as tar archive; target, compression and encryption as for the other dumps
 private function commandFiles () {
-  $request = $this->getRequest();
-  $tag     = $request->getVal ( 'tag' );                    danteLog ("DanteBackup", "tag $tag \n");                  // identifying tag
-  $target  = $request->getVal ( 'target' );                 danteLog ("DanteBackup", "target $target \n");            // aws ssh client window server
-  $zip     = $request->getVal ( 'compressed' ) ?? false;    danteLog ("DanteBackup", "zip $zip \n");                  // "1" if checked, null otherwise
-  $enc     = $request->getVal ( 'encrypted' )  ?? false;    danteLog ("DanteBackup", "enc $enc \n");                  // "1" if checked, null otherwise
-  $this->requireEncryptionPassword ( $enc );
+  [ $tag, $target, $zip, $enc, $bucketName ] = $this->readCommonFields ();
 
   $archiveName = $this->archiveName ( $tag, "", "tar", $zip, $enc );   // checks the tag; .tar suffix marks a file archive
-  $bucketName  = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOption( $this->getUser(), 'aws-bucketname' );
   $cmd         = self::wrap ( $this->getFilesCommand (), $zip, $enc );   // compression and encryption by the same pipe as for pages and database
   danteLog ("DanteBackup", "\nDanteDump: wrapped files command is: " . $cmd);
+
+  return $this->routeToTarget ( $cmd, $archiveName, $target, $zip, $enc, $bucketName );
+}
+
+
+/**
+ * Which preferences shall be dumped, as selected in the form.
+ *
+ * @return string "all", or "changed" for only those which differ from the default of this wiki
+ * @throws Exception on any other value
+ */
+private function preferencesFilter (): string {
+  $filter = $this->getRequest()->getVal ( 'prefsFilter', '' );
+  if ( !in_array ( $filter, [ "all", "changed" ], true ) ) { throw new Exception ( "Illegal value for parameter prefsFilter: $filter" ); }
+  return $filter;
+}
+
+
+/**
+ * Preferences of the active user as pretty-printed JSON object, preference name => value; all or only the changed ones, see preferencesFilter.
+ * NOTE: contains credentials in plain text, e.g. AWS keys, access tokens and encryption passwords.
+ *
+ * @return string
+ * @throws Exception if the preferences cannot be encoded or are too large for an environment variable
+ */
+private function preferencesJson (): string {
+  $options = MediaWiki\MediaWikiServices::getInstance()->getUserOptionsLookup()->getOptions ( $this->getUser(), $this->preferencesFilter () === "changed" ? MediaWiki\User\Options\UserOptionsLookup::EXCLUDE_DEFAULTS : 0 );   // preferences without a default are dumped whenever they are set
+  ksort ( $options );   // stable order, so two dumps can be compared
+  $json = json_encode ( (object) $options, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR );
+  if ( strlen ( $json ) > 120000 ) { throw new Exception ( "The user preferences are too large to be dumped: " . strlen ( $json ) . " bytes" ); }   // Linux limits a single environment variable to 128 KB
+  return $json;
+}
+
+
+/**
+ * Generate the commands for dumping the preferences of the active user as JSON; target, compression and encryption as for the other dumps.
+ *
+ * @return array|null Commands to be executed, or null if output was already sent
+ * @throws Exception on an illegal tag or target, or if encryption is selected without a password
+ */
+private function commandPreferences () {
+  [ $tag, $target, $zip, $enc, $bucketName ] = $this->readCommonFields ();
+  $filter      = $this->preferencesFilter ();
+  $userName    = preg_replace ( '/[^A-Za-z0-9_-]+/', '_', $this->getUser()->getName() );   // reduced to safe characters, since it ends up in paths and shell commands
+  $archiveName = $this->archiveName ( $tag, "-preferences-$filter-$userName", "json", $zip, $enc );   // checks the tag; the .json suffix lets DanteRestore recognize it as preferences dump
+
+  // the JSON comes from the environment, see adjustEnvironment: so it is neither shown in the progress display nor visible in the process list (printf is a shell builtin), and needs no temporary file
+  $cmd = self::wrap ( "printf '%s\\n' \"\$DANTE_USER_PREFS\"", $zip, $enc );
+  danteLog ("DanteBackup", "\nDanteDump: wrapped preferences command is: " . $cmd);
 
   return $this->routeToTarget ( $cmd, $archiveName, $target, $zip, $enc, $bucketName );
 }
@@ -257,7 +318,7 @@ private function routeToTarget ( $cmd, $archiveName, $target, $zip, $enc, $bucke
 
     case "client":
       $this->getOutput()->disable();   
-      DanteCommon::contentTypeHeader ( $zip, $enc, preg_match ( '/\.(tar|sql)(\.|$)/', $archiveName, $m ) ? $m[1] : "xml" );   // type of the archive before compression and encryption
+      DanteCommon::contentTypeHeader ( $zip, $enc, preg_match ( '/\.(tar|sql|json)(\.|$)/', $archiveName, $m ) ? $m[1] : "xml" );   // type of the archive before compression and encryption
       header( "Content-disposition: attachment;filename={$archiveName}" ); // attachment: do a download
       $this->streamToBrowser ( $cmd );
       return null;
@@ -343,9 +404,22 @@ private function scpFields (): array {
 }
 
 
+const TAG =  [ 'section' => 'header', 'class' => 'DanteNoAutofillTextField', 'size' => 20, 'label' => 'Identifying Tag', 'name' => 'tag', 'type' => 'text', 'default' => 'dump', 'autocomplete' => 'off', 'pattern' => '[A-Za-z0-9_-]+', 'title' => 'Enter a tag which shows up as part of the name of the dump' ];   // Bitwarden would take it for the user name belonging to the encryption password
 const ZIP =  [ 'section' => 'features',  'class' => 'HTMLCheckField',  'label' => 'Compress',   'name' => 'compressed', 'type' => 'check' , 'default' => true ];
-const ENC =  [ 'section' => 'features',  'class' => 'HTMLCheckField',  'label' => 'Encrypt',    'name' => 'encrypted',  'type' => 'check' , 'help-message' => 'help-enc', 'default' => true ];
-const ENCPW = [ 'section' => 'features', 'type' => 'password', 'label' => 'Password', 'name' => 'encpw', 'size' => 30, 'help-message' => 'help-encpw', 'autocomplete' => 'new-password' ];   // empty: use the password from the preferences; never prefilled, so the stored password does not appear in the page source
+const ENC =  [ 'section' => 'features',  'class' => 'HTMLCheckField',  'label' => 'Encrypt',    'name' => 'encrypted',  'type' => 'check' , 'help-message' => 'help-enc', 'default' => false ];
+// password fields; cssclass dante-enc-field lets ext.DanteBackup.specialpage.js show them only while Encrypt is checked; not required here, since hidden fields would block the submit; requireEncryptionPassword checks them on the server
+const ENCPW  = [ 'section' => 'features', 'type' => 'password', 'label' => 'Password',        'name' => 'encpw',  'size' => 30, 'cssclass' => 'dante-enc-field', 'autocomplete' => 'new-password' ];   // entered every time, never stored or prefilled
+const ENCPW2 = [ 'section' => 'features', 'type' => 'password', 'label' => 'Repeat Password', 'name' => 'encpw2', 'size' => 30, 'cssclass' => 'dante-enc-field', 'autocomplete' => 'new-password' ];   // a typing error would make the dump unusable
+
+/**
+ * Form fields common to all dumps: tag, target and features; read by readCommonFields.
+ * A form with more fields puts them before these with +, which keeps the first entry of every key: so it also determines the order of the sections.
+ *
+ * @return array HTMLForm descriptor
+ */
+private function commonFields (): array {
+  return [ 'tag' => self::TAG, 'radio' => self::TARGET_SELECTOR, ...$this->scpFields (), 'zip' => self::ZIP, 'enc' => self::ENC, 'encpw' => self::ENCPW, 'encpw2' => self::ENCPW2 ];   // TARGET before FEATURES in all forms
+}
 
 
 // MASK for the PAGES and FILES dump action
@@ -354,8 +428,7 @@ private function maskPages ($out, $action) {
   $out->addHTML ("<h2>Dump Pages &amp; Files</h2>");
   $out->addHTML ("<details><summary>Dumps Pages and Possibly Files as Single Archive</summary>");
   $form = [
-    'tag'     => [ 'section' => 'header', 'class' => 'HTMLTextField', 'size' => 20, 'label' => 'Identifying Tag', 'name' => 'tag', 'type' => 'text', 'default' => 'dump',
-       'pattern' => '[A-Za-z0-9_-]+', 'title' => 'Enter a tag which shows up as part of the name of the dump' ],
+    'tag'      => self::TAG,
   
     'radio88'  => [ 'section' => 'srcfeatures/rb' , 'type' => 'radio',  'label' => '', 
       'options' => [ '<i>No pages</i> included in the pages archive'                                                                                                   => "nopages",
@@ -381,12 +454,8 @@ private function maskPages ($out, $action) {
                          '<b>Include</b>: Dump metadata and file contens (both into one large page archive)'                  => "include", 
                      ],   
         'name' => 'files',  'default' => 'include', 
-   ], 'radio' => self::TARGET_SELECTOR,
-  ...$this->scpFields (),
-  'zip'       => self::ZIP,
-  'enc'       => self::ENC,
-  'encpw'     => self::ENCPW
-  ];
+    ],
+  ] + $this->commonFields ();
 
   self::standardForm ($form, $action, "pages", "Do the dump");
   $out->addHTML ("</details>");
@@ -398,17 +467,7 @@ private function maskPages ($out, $action) {
 private function maskFiles ( $out, $action ) {
   $out->addHTML ("<h2>Dump Files Only</h2>");
   $out->addHTML ("<details><summary>Dumps files which were uploaded to this DanteWiki</summary>");
-  $form = [
-    'tag'     => [ 'section' => 'header', 'class' => 'HTMLTextField', 'size' => 20, 'label' => 'Identifying Tag', 'name' => 'tag', 'type' => 'text', 'default' => 'dump',
-       'pattern' => '[A-Za-z0-9_-]+', 'title' => 'Enter a tag which shows up as part of the name of the dump' ],
-     'zip'    => self::ZIP,
-     'enc'    => self::ENC,
-     'encpw'  => self::ENCPW,
-    'radio'   => self::TARGET_SELECTOR,
-    ...$this->scpFields ()
-  ];
-  
-  self::standardForm ($form, $action, "dump", "Dump Files");
+  self::standardForm ($this->commonFields (), $action, "dump", "Dump Files");
   $out->addHTML ("</details>");
 }
 
@@ -418,20 +477,36 @@ private function maskDatabaseTables ( $out, $action ) {
   $out->addHTML ("<h2>Dump Database Tables</h2>");
   $out->addHTML ("<details><summary>Dumps Database Tables in SQL Text Form.</summary>");
 
-  $form = [
-    'tag'      => [ 'section' => 'header', 'class' => 'HTMLTextField', 'size' => 20, 'label' => 'Identifying Tag', 'name' => 'tag', 'type' => 'text', 'default' => 'dump',
-                    'pattern' => '[A-Za-z0-9_-]+', 'title' => 'Enter a tag which shows up as part of the name of the dump' ],
-    'radio'    =>  self::TARGET_SELECTOR,
-    ...$this->scpFields (),
-    'zip'      =>  self::ZIP,
-    'enc'      =>  self::ENC,
-    'encpw'    =>  self::ENCPW
-  ];
-
-  self::standardForm ($form, $action, "dumpDB", "Dump Database Tables");
+  self::standardForm ($this->commonFields (), $action, "dumpDB", "Dump Database Tables");
   $out->addHTML ("</details>");
 }
 
+
+/**
+ * MASK for the USER PREFERENCES dump action
+ *
+ * @param OutputPage $out    Page to which the form is added
+ * @param string     $action URL to which the form is submitted
+ * @return void
+ */
+private function maskPreferences ( $out, $action ): void {
+  $out->addHTML ("<h2>Dump User Preferences</h2>");
+  $out->addHTML ("<details><summary>Dumps the Preferences of the Active User in JSON Form.</summary>");
+  $out->addHTML ("<p><b>Note:</b> The dump includes the passwords, keys and access tokens stored in your preferences. Without encryption they are readable in the file.</p>");
+
+  $form = [
+    'tag'         => self::TAG,
+    'prefsFilter' => [ 'section' => 'srcfeatures', 'type' => 'radio', 'label' => '',
+      'options' => [ '<b>All</b> preferences, including those still at their default'          => "all",
+                     '<b>Changed</b>: Only preferences which differ from the default'        => "changed",
+                   ],
+      'name' => 'prefsFilter',  'default' => 'all',
+    ],
+  ] + $this->commonFields ();
+
+  self::standardForm ($form, $action, "prefs", "Dump User Preferences");
+  $out->addHTML ("</details>");
+}
 
 
 // get the specific commands depending on the form whose submit button was pressed
@@ -449,6 +524,7 @@ protected function getSpecificCommands ( $formId ): mixed {
 
     case "formId_pages":    $cmd = $this->commandPagesFiles (); return $cmd;
     case "formId_dump":     $cmd = $this->commandFiles ();     return $cmd;
+    case "formId_prefs":    $cmd = $this->commandPreferences (); return $cmd;   // only the own preferences, so no right beyond dante-dump
     case "formId_dumpDB":
       if ( !$this->getUser()->isAllowed ( 'dante-dbdump' ) ) { throw new PermissionsError ( 'dante-dbdump' ); }   // the form is shown to all; only the execution needs the right
       $cmd = $this->commandDB ();         return $cmd;

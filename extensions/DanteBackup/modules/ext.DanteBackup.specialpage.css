@@ -8,8 +8,8 @@
 .table-stamp { color: blue; }
 .table-size  { color: red; }
 
-/* SSH / SCP fields in DanteDump, shown by the JS only while that target is selected; !important, since skins may set display on form rows */
-.dante-scp-field[hidden] { display: none !important; }
+/* SSH / SCP fields in DanteDump and password fields in DanteDump and DanteRestore, shown by the JS only while needed; !important, since skins may set display on form rows */
+.dante-scp-field[hidden], .dante-enc-field[hidden] { display: none !important; }
 
 /* error line in the SCP listing of DanteRestore */
 .dante-scp-error { color: red; }

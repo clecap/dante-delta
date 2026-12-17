@@ -88,6 +88,10 @@ $stdoutCollect = null; $stderrCollect = null;
 
 $notifier = new WebNotifier ();   // sends notifications as server-sent events to the browser
 
+// end the transaction and close the DB connections of this request: the tables read so far (e.g. smw_meta, read by Semantic MediaWiki on every request) stay locked against DROP TABLE until then, so a database restore would wait for this request while this request waits for the restore
+$lbFactory = \MediaWiki\MediaWikiServices::getInstance()->getDBLoadBalancerFactory();
+$lbFactory->commitPrimaryChanges ( 'serviceEndpoint' );   // keep pending writes, if any
+$lbFactory->closeAll ( 'serviceEndpoint' );               // MediaWiki reconnects by itself if a later command needs the database
 
 require_once ( __DIR__ . "/ServiceExecutor.php");   // for danteCommand
 

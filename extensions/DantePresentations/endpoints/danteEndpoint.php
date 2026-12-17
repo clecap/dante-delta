@@ -2,7 +2,7 @@
 
 /*! 
  *  \author   Clemens H. Cap
- *  \brief    Bundle the static and job specific functionalities. Represent a Job for storing a Snippet in NS_SNIP
+ *  \brief    Base class of the DantePresentations endpoints: reads the request parameters, parses wikitext and wraps the result into a complete HTML document
  */
 
 require_once ("../../../includes/WebStart.php");

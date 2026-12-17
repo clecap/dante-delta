@@ -24,12 +24,5 @@
     "remoteExtPath": ""
   },
   "MessagesDirs":           { "DanteSnippets": ["i18n"] },
-  "namespaces": [ 
-     { "id": 2100,  "constant": "NS_SNIP",        "name": "Snip"},
-     { "id": 2101,  "constant": "NS_SNIP_TALK",   "name": "Snip_talk" } ],
-  "JobClasses": {
-     "snippetsjob": "Snippets"
-   },
-  "callback": "Snippets::onRegistration",
   "manifest_version": 2
 }

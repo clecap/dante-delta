@@ -56,144 +56,127 @@ public static function onLinkerMakeExternalLink(  &$url, &$text, &$link, &$attri
 }
 
 
+/**
+ * Splits a link text of the form   <prefix>[ ]@key1="value1" @key2="value2" ...   into its parts.
+ * The prefix ends at the first  @key="  ; one blank directly before that is treated as separator and dropped.
+ * Pairs are separated by blanks; a key starts with a letter or _ and may contain letters, digits, _ and -; a value may not contain a double quote.
+ * Later pairs with the same key overwrite earlier ones.
+ * The markers \s \S \w \W (literal backslash + letter, case-sensitive) are detected and removed from prefix and rest; values of @key="value" pairs are left untouched.
+ * @param string $s - The link text to analyse.
+ * @return array{prefix: string, attribs: array<string,string>, rest: string, stripped: string, flags: array{s: bool, S: bool, w: bool, W: bool}}
+ *   prefix   - text before the first pair (the complete text if there is none), markers removed,
+ *   attribs  - key => value mappings in order of appearance,
+ *   rest     - unparsable remainder after the pairs (e.g. a malformed pair), "" if everything was parsed, markers removed,
+ *   stripped - the input with all @key="value" portions and markers removed: prefix, followed by a blank and rest if rest is not empty,
+ *   flags    - for each of s, S, w, W: true if the marker \s, \S, \w resp. \W occurred.
+ */
+private static function parseLinkSpec (string $s): array {
+  $res = ['prefix' => $s, 'attribs' => [], 'rest' => '', 'stripped' => $s, 'flags' => ['s' => false, 'S' => false, 'w' => false, 'W' => false]];
 
+  // locate the end of the prefix: the first @key=" ; if there is none, everything is prefix
+  if (preg_match ('/@[A-Za-z_][\w-]*="/', $s, $m, PREG_OFFSET_CAPTURE)) {
+    $start = $m[0][1];
+    $res['prefix'] = substr ($s, 0, $start);
+    if (str_ends_with ($res['prefix'], ' ')) { $res['prefix'] = substr ($res['prefix'], 0, -1); }   // drop the optional blank separator
 
-// Called when generating internal and interwiki links in LinkRenderer
-// $text        what Mediawiki believes should be shown as text inside of the anchor
-// $target      what Mediawiki believes should be the target of the link
-// Samples:  [[target]]  make $target and $text equal to  target
-// [[target | text]]  overwrites $text with the given text, some special stuff with underlines however.
-//public static function onHtmlPageLinkRendererBegin( MediaWiki\Linker\LinkRenderer $linkRenderer, &$target,  &$text, &$attribs, &$query, &$ret ) {
-//public static function onHtmlPageLinkRendererBegin( MediaWiki\Linker\LinkRenderer $linkRenderer, &$target,  &$text, &$attribs, &$query, &$ret ) {  
-public static function onHtmlPageLinkRendererEnd ( MediaWiki\Linker\LinkRenderer $linkRenderer, $target, $isKnown, &$text, &$attribs, &$ret ) {
-  global $wgScript, $wgServer, $wgScriptPath;
-  global $wgAllowVerbose; $VERBOSE = true && $wgAllowVerbose;
-
-  if ($VERBOSE) {
-    self::debugLog ("HtmlPageLinkRendererEnd: (internal and interwiki links) 1 \n");
-    self::debugLog ("  text    =" . HtmlArmor::getHtml ($text) ."\n");  
-    self::debugLog ("  target  =" . $target ."\n");   
-    self::debugLog ("  isKnown =" . $isKnown ."\n");
-    self::debugLog ("  attribs =" . print_r ($attribs, true) ."\n");
-  }
-
-  $text   = HtmlArmor::getHtml($text);        // the text of the anchor 
-  $text   = str_replace ("\\|", "¦", $text);  //    \| is treated the same as a broken pipe symbol
-  // if ($VERBOSE) { self::debugLog ("After replace text is: $text \n");}
-
-  $parts = explode('¦', $text, 2);
-  $beforeBrokenPipe = $parts[0];
-  $afterBrokenPipe = isset($parts[1]) ? $parts[1] : '';
-  $snipInfo = self::getSnipInfo ($target);     // search for snippet info
-
-  self::debugLog ("beforeBrokenPipe=($beforeBrokenPipe) afterBrokenPipe=($afterBrokenPipe) \n\n");
-
-  // internal links, when clicked for opening in a side or smaller window must be opened by a different endpoint, as we do not want to see the entire DanteWiki page
-  // but a reduced skin DanteWiki page. The relevant information is provided in attribute data-useendpoint of the link
-  $attribs["data-useendpoint"] = $wgServer."/".$wgScriptPath . "/extensions/DantePresentations/endpoints/showEndpoint.php";
-
-
-  /* shorthands in title */
-  if (trim ($text) == "\w") { $attribs["target"] = "_window";  $text = $target . ' ◾'; return true;} 
-  if (trim ($text) == "\s") { $attribs["target"] = "_sside";   $text = $target . ' ▪'; return true;} 
-  if (trim ($text) == "\S") { $attribs["target"] = "_lside";   $text = $target . ' ▮'; return true;} 
-  if (trim ($text) == "\t") { $attribs["data-snip"] = "_lside";   $text = $target . ' ONE'; return true;}    // tooltip
-
-  // implement some shorthand notations for the target
-  if ( str_ends_with ($text, "\w")) { $attribs["target"] = "_window";  /* $attribs["class"] .= " windowlink"; */  $text= rtrim (substr ($text,0, strlen($text)-2)) . ' ◾';  }
-  if ( str_ends_with ($text, "\s")) { $attribs["target"] = "_sside";   /* $attribs["class"] .= " windowlink"; */  $text= rtrim (substr ($text,0, strlen($text)-2)) . ' ▪';  }
-  if ( str_ends_with ($text, "\S")) { $attribs["target"] = "_lside";   /* $attribs["class"] .= " windowlink"; */  $text= rtrim (substr ($text,0, strlen($text)-2)) . ' ▮';  }
-
-  if ( str_ends_with ($text, "\\t")) { $attribs["data-snip"] = $target;  $text= rtrim (substr ($text,0, strlen($text)-2)) . ' ♢'; }    // tooltip
-
-  if ( $afterBrokenPipe === '' && strlen ( $snipInfo ) == 0 ) {
-    if ($VERBOSE) {
-      self::debugLog ("NO broken pipe extension and NO snippet info found: returning with those values:\n\n");
-      self::debugLog ("  text    =" . $text ."\n");  
-      self::debugLog ("  isKnown =" . $isKnown ."\n");
-      self::debugLog ("  attribs =" . print_r ($attribs, true) ."\n");
+    // consume the tail pair by pair, anchored by \G at the current position
+    $tail = substr ($s, $start);
+    $re   = '/\G\s*@([A-Za-z_][\w-]*)="([^"]*)"/';            // group 1: key, group 2: value
+    $pos  = 0;
+    while ($pos < strlen ($tail) && preg_match ($re, $tail, $t, 0, $pos)) {
+      $res['attribs'][$t[1]] = $t[2];
+      $pos += strlen ($t[0]);
     }
-    return true; }   // return modified link
-
-  // if we arrive here then there is either a SNIP or a broken pipe situation
-
- 
-
-
-  unset ($attribs['href']);   // remove from MediaWiki attribs the attribute href, as it will be set here
-  unset ($attribs['class']);  // remove from MediaWiki attribs the attribute class, as it might be a "new", which is no longer correct after this processing
-
-  $attribs['data-snip'] = $snipInfo;
-
-  $flag = self::extractAttributes ($text, $attribs); // did we obtain additional attributes ?
-  
-
- if ($beforeBrokenPipe==='') { if ($VERBOSE) { self::debugLog ("beforeBrokenPipe there is no text so using target as anchor text\n");}
-    $text=$target; }
-  else {  if ($VERBOSE) { self::debugLog ("beforeBrokenPipe has text - using this as anchor text \n");}
-    $text=$beforeBrokenPipe;
+    $res['rest'] = trim (substr ($tail, $pos));               // whatever could not be parsed
   }
 
-
-  if ($VERBOSE) {  self::debugLog ("extractAttributes returned: $flag and we have $text and " . print_r ($attribs, true) . "\n");}
-  
-  return true; // use the anchor with the modified attributes and variables
-               // return false would mean: use value of ret as anchor
-
-/*
-  if ($flag) {             if ($VERBOSE) {self::debugLog ("  did find some attributes\n\n\n");}
-    $attribText = "";      // collect the attribute values
-    $title = $target;      // what we want to show as title
-    $anchorText = substr ( $myTarget, 0, $endPos );         // what we want to show as anchor(text) portion inside of the <a> link.
-    $anchorText = trim ( $anchorText );
-
-    foreach ($attribs as $key => $value) {
-      // self::debugLog ("Attrib: " . $key. " IS: " . $value ."\n\n");
-      if ( strcmp ($key, "title") == 0 ) { $title = $value;}
-      else { $attribText .= " " . $key . "='" . addslashes ($value) . "' "; }
+  // detect and remove the markers \s \S \w \W from prefix and rest
+  foreach (['prefix', 'rest'] as $part) {
+    $removed = false;
+    foreach (array_keys ($res['flags']) as $c) {
+      $res[$part] = str_replace ('\\' . $c, '', $res[$part], $n);   // '\\' . $c is a literal backslash followed by the letter
+      if ($n > 0) { $res['flags'][$c] = true; $removed = true; }
     }
-
-    if (!$isKnown) {  // for unknown internal links we need a special formatting
-      if ($VERBOSE) {self::debugLog ("  Writing for unknown page\n");}
-      $ret = "<a href='".$wgScript."?title=".$target."&action=edit&redlink=1' class='new'  $snipInfo  title='". $target. " (page does not exist!)'>".$anchorText."</a> ";  }
-    else           { 
-        self::debugLog ("  Writing for KNOWN page\n");
-      $ret = "<a href='".$text."' $snipInfo  title='". $myTarget ."' " . $attribText. ">".$anchorText."</a>"; }
-    
-    self::debugLog ("  Supposed link is: ".$ret."\n");
-    return false;           // false: use our new, dante-patched link
+    if ($removed) { $res[$part] = trim (preg_replace ('/ {2,}/', ' ', $res[$part])); }   // tidy up blanks left behind by a removed marker
   }
 
-  else {                    if ($VERBOSE) {self::debugLog ("  did NOT find any attributes\n\n\n");}
-    $anchorText = $myText;
-    $ret = "<a href='".$wgScript."?title=".$target."&action=edit&redlink=1' class='new'  $snipInfo  title='". $target. " (page does not exist!!)' >".$anchorText."</a> ";
-    
-
-    return false;     // use our new anchor form
-    return true;      // true: keep the original anchor as it is 
-  }
-
-
-*/
-
-
+  $res['stripped'] = ($res['rest'] === '') ? $res['prefix'] : $res['prefix'] . ' ' . $res['rest'];   // input without the @ portions and markers; unparsable rest is kept
+  return $res;
 }
 
-// given a text $myTarget for a Dantewiki page, return true if this is known and false if not
-private static function doesExist ( $myTarget ) {
-  global $wgAllowVerbose; $VERBOSE = true && $wgAllowVerbose;
-  $targetTitle  = Title::newFromText( $myTarget );     // according to doc: uses the namespace encoded into the target
-  if ($targetTitle === null) {        if ($VERBOSE) {self::debugLog ("DanteLinks: Title not found for: " . $myTarget. "\n");}
-     return false;
+
+
+/**
+ * Hook HtmlPageLinkRendererBegin: runs for internal and interwiki links before MediaWiki computes href, existence (red link) and title.
+ * Target and link text are analysed with parseLinkSpec for  @key="value"  pairs and the markers \s \S \w \W.
+ * If any of these is found, the link is rendered by us: for the stripped target (so href and red-link state refer to the real page),
+ * with the stripped text and with the attributes data-view, class, style and data-other.
+ * Samples:  [[<target>]]           the markup is in the target (and in the text MediaWiki derives from it)
+ *           [[<target> | <text>]]  the markup may be in the text and/or in the target
+ * @param MediaWiki\Linker\LinkRenderer $linkRenderer - The renderer, used to build the replacement link.
+ * @param Title $target - The link target as seen by MediaWiki (possibly still containing the markup).
+ * @param string|HtmlArmor|null &$text - The link text; null if MediaWiki shall derive it from the target.
+ * @param array &$customAttribs - Extra attributes for the <a> tag.
+ * @param array &$query - Query parameters for the URL.
+ * @param string|null &$ret - Receives the finished link HTML when we render the link ourselves.
+ * @return bool false if the link was rendered into $ret, true to let MediaWiki continue unchanged.
+ */
+public static function onHtmlPageLinkRendererBegin ( MediaWiki\Linker\LinkRenderer $linkRenderer, $target, &$text, &$customAttribs, &$query, &$ret ) {
+  static $busy = false;                                                                  // re-entry guard for our own makeLink call below
+  if ($busy) { return true; }
+
+  // analyse the target; the fragment is included, since in [[Foo#sec \w]] the markup ends up in the fragment
+  $targetText = $target->getPrefixedText () . ($target->hasFragment () ? '#' . $target->getFragment () : '');
+  $tSpec  = self::parseLinkSpec ($targetText);
+  $tFound = ($tSpec['stripped'] !== $targetText);                                        // something was removed, so markup was present
+
+  // analyse the text; the parser hands it over as HTML, where a double quote might appear as entity
+  $textStr = ($text === null) ? null : str_replace (['&quot;', '&#34;'], '"', (string) HtmlArmor::getHtml ($text));
+  $xSpec   = ($textStr === null) ? null : self::parseLinkSpec ($textStr);
+  $xFound  = ($xSpec !== null && $xSpec['stripped'] !== $textStr);
+
+  if (!$tFound && !$xFound) { return true; }                                             // plain link: leave it to MediaWiki
+
+  // new target: the stripped target text, so href, title and red-link state refer to the real page
+  $newTarget = $target;
+  if ($tFound) {
+    $newTarget = Title::newFromText ($tSpec['stripped']);
+    if ($newTarget === null) { self::debugLog ("DanteLinks: no valid title left for: $targetText\n");  return true; }   // e.g. [[@a="x"]]: leave untouched
   }
-  else {                             if ($VERBOSE) {self::debugLog ("DanteLinks: Title found for: " . $myTarget. "\n");}
-    $targetWP =  \MediaWiki\MediaWikiServices::getInstance()->getWikiPageFactory()->newFromTitle( $targetTitle );
-    if ($targetWP->exists ()) {      if ($VERBOSE) {self::debugLog ("DanteLinks: WikiPage found for: " . $myTarget. "\n");}
-      return true;}
-    else {                           if ($VERBOSE) {self::debugLog ("DanteLinks: WikiPage not found for: " . $myTarget. "\n");}
-      return false;
-    }
+
+  // new text: the stripped text, keeping it HTML (HtmlArmor) if it came as HTML; null lets MediaWiki derive it from the new target
+  if      ($xFound)          { $newText = ($text instanceof HtmlArmor) ? new HtmlArmor ($xSpec['stripped']) : $xSpec['stripped']; }
+  else if ($textStr === null) { $newText = null; }
+  else                       { $newText = $text; }
+
+  // merge the findings of target and text; for [[Foo \w]] both contain the same markup, so merging avoids doubled values
+  $flags = [];
+  foreach (['s', 'S', 'w', 'W'] as $c) { $flags[$c] = ($tFound && $tSpec['flags'][$c]) || ($xFound && $xSpec['flags'][$c]); }
+  $specAttribs = array_merge ($tFound ? $tSpec['attribs'] : [], $xFound ? $xSpec['attribs'] : []);                           // text overrides target for equal keys
+
+  $jf = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;   // json_encode makes null vs "" and the array contents visible
+  self::debugLog ("DanteLinks: target=" . json_encode ($targetText, $jf) . " text=" . json_encode ($textStr, $jf) . " -> newTarget=" . json_encode ($newTarget->getPrefixedText (), $jf) . " specAttribs=" . json_encode ($specAttribs, $jf) . " flags=" . json_encode ($flags, $jf) . "\n");
+
+  // set data-view from the markers; if several are present, the largest view wins
+  if      ($flags['W']) { $customAttribs["data-view"] = "x-large"; }   // \W
+  else if ($flags['w']) { $customAttribs["data-view"] = "large";   }   // \w
+  else if ($flags['S']) { $customAttribs["data-view"] = "medium";  }   // \S
+  else if ($flags['s']) { $customAttribs["data-view"] = "small";   }   // \s
+
+  // @key="value" pairs: class and style are appended to existing values, all other keys are collected into data-other
+  $other = [];
+  foreach ($specAttribs as $key => $value) {
+    if      ($key === "class") { $customAttribs["class"] = trim (($customAttribs["class"] ?? "") . " " . $value); }                // space-separated class list; MediaWiki adds its own classes (new, mw-redirect, ...) later
+    else if ($key === "style") { $customAttribs["style"] = ltrim (rtrim ($customAttribs["style"] ?? "", " ;") . "; " . $value, "; "); }   // semicolon-separated declarations
+    else                       { $other[$key] = $value; }
   }
+  if (count ($other) > 0) { $customAttribs["data-other"] = json_encode ($other, $jf); }   // JSON object, in JS: JSON.parse (a.dataset.other)
+
+  // render the link for the stripped target; makeLink decides between existing (blue) and missing (red) link
+  $busy = true;
+  try     { $ret = $linkRenderer->makeLink ($newTarget, $newText, $customAttribs, $query); }
+  finally { $busy = false; }
+  return false;
 }
 
 
@@ -201,23 +184,7 @@ private static function doesExist ( $myTarget ) {
 
 
 
-// given the target of a link, extract snippet information
 
-// TODO: check for injection problems. can the string injected into data-* do some rubbish somehow when containing quotes?
-private static function getSnipInfo ($target) {
-  global $wgAllowVerbose; $VERBOSE = true && $wgAllowVerbose;
-
-  // CASE 1: The target is itself a Snip target in the Snip namespace - we directly link to a snippet
-  if (str_starts_with ($target, "Snip:") ) { return $target;}         // target starts with Snip:  as namespace indication
-
-  // CASE 2: The target is not by itself a Snip target but the target itself might HAVE a snip page
-  $title = Title::newFromText("Snip:" . $target);
-  if ( !$title )             { if ($VERBOSE) {self::debugLog ("Page Snip:$target is not valid\n");}        return ""; }
-  if ( !$title->isKnown() )  { if ($VERBOSE) {self::debugLog ("Page Snip:$target is not known\n");}        return ""; }
-  $wikiPage = MediaWikiServices::getInstance()->getWikiPageFactory()->newFromTitle($title);
-  if (!$wikiPage->exists())  { if ($VERBOSE) {self::debugLog ("WikiPage Snip:$target does not exist\n");}  return "";}
-  return $target; 
-}
 
 
 
@@ -227,8 +194,6 @@ private static function getSnipInfo ($target) {
 private static function extractAttributes ( &$text, &$attribs ) {
   $text = HtmlArmor::getHtml ($text);                    // need a text here but text might also be an HtmlArmor object.
   if ( $text === null ) {return false;} 
-
-
 
   $arr  = preg_split( '/¦/u', $text );     // split the input text on the broken pipe symbol;  need u for unicode matching
   //self::debugLog ("*** extractAttributes: preg_split input:  ".$text."\n");
@@ -254,23 +219,11 @@ private static function extractAttributes ( &$text, &$attribs ) {
 }
 
 
+
+
 public static function onBeforePageDisplay( OutputPage $out, Skin $skin ) { 
-  global $wgServer, $wgScriptPath;
+  $out->addModuleStyles('ext.dantelinks.styles');   // style-only module, emitted as <link> in the <head> so styles apply before first paint
   $out->addModules('ext.dantelinks');
-
-// $out->addHeadItem ("dantelink", $text);
-
-// this would get added before the category links, still as part of the article
-/*
-  $out->addHTML ("<details>
-  <summary>Details</summary>
-  Something small enough to escape casual notice.
-</details>");
-*/
-
 }
-
-
-
 
 }

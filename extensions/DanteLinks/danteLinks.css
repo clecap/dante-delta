@@ -1,0 +1,23 @@
+
+
+.mw-parser-output a[data-view="small"] {color: orange;}   
+.mw-parser-output a[data-view="small"]::after {content: " ▪";}   
+
+
+.mw-parser-output a[data-view="medium"] {color: orange;}   
+.mw-parser-output a[data-view="medium"]::after {content: " ▮";}   
+
+.mw-parser-output a[data-view="large"] {color: orange;}   
+.mw-parser-output a[data-view="large"]::after {content: " ■"; font-size: 1.4em; line-height: 0; vertical-align: -0.1em;}   /* U+25A0 BLACK SQUARE: text glyph, so it takes the CSS color (larger squares like U+25FC/U+2B1B render as emoji); enlarged via font-size, line-height 0 keeps the line spacing unchanged */
+
+.danteHoverPending {background-color: pink;}   /* set by activateMouseover in dantelinks.js while a delayed hover callback is pending */
+
+
+.dante-snip-details {border-left: 4px solid antiquewhite; }
+
+.dante-snip {border-left: 4px solid antiquewhite; }
+
+body:has(.mw-parser-output .dante-snip) #firstHeading {border-left: 4px solid antiquewhite;}   /* page title of a page containing a <snip> (visible, invisible or collapsed) */
+
+body.danteShowInvisibleSnips .mw-parser-output .dante-snip[hidden] {display: block !important;}   /* <snip invisible> (DanteSnippets) shown after a click on the page title (activateSnipToggle in dantelinks.js); !important beats a [hidden] rule of the skin */
+.danteSnipToggle {cursor: pointer;}                                                                  /* page title of a page with invisible snips: clickable */

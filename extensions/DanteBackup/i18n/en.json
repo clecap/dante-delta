@@ -62,13 +62,11 @@
   "aws-prefs-skey":    "Secret Access Key of that Amazon AWS IAM User. Keep confidential. See [[Help:DanteBackup]].",
   "aws-prefs-bucket":  "Name of an AWS S3 bucket. Example: dantebackup.iuk.one. See [[Help:DanteBackup]].",
   "aws-prefs-region":  "Name of an AWS region. Example: eu-central-1. See [[Help:DanteBackup]].",
-  "aws-prefs-encpw":   "Encryption password for user-controlled encryption before S3 upload. See [[Help:DanteBackup]].",
 
   "aws-prefs-label-key":      "AWS Access Key",
   "aws-prefs-label-skey":     "AWS Secret Access Key",
   "aws-prefs-label-bucket":   "AWS S3 Bucket Name",
   "aws-prefs-label-region":   "AWS Region Code",
-  "aws-prefs-label-encpw":    "Encryption Password for AWS S3",
 
   "prefs-ssh":         "Credentials for SSH Backup",
 
@@ -78,7 +76,6 @@
   "prefs-ssh-dump-pw":       "Password for user on SSH backup host which receives the dump. See [[Help:DanteBackup]].",
   "prefs-ssh-restore-user":  "User name for user on SSH backup host which provides the dumped data. See [[Help:DanteBackup]].",
   "prefs-ssh-restore-pw":    "Password for user on SSH backup host which provides the dumped data. See [[Help:DanteBackup]].",
-  "prefs-ssh-encpw":         "Encryption password for user-controlled encryption before SSH upload. See [[Help:DanteBackup]].",
 
   "prefs-git":               "Credentials for GIT Backup",
 
@@ -101,7 +98,6 @@
   "prefs-label-ssh-dump-pw":       "Dump User Password",
   "prefs-label-ssh-restore-user":  "Restore User Name",
   "prefs-label-ssh-restore-pw":    "Restore User Password",
-  "prefs-label-ssh-encpw":         "Encryption Password for SSH",
   "prefs-label-git":               "Initial Contents Github Token",
 
   "somestuff" : "Localized <b>stuff</b>  ",
@@ -111,13 +107,10 @@
   "help-filter": "Removes all hidden contents. See [[Help:Hidden Contents]]",
 
 
-  "help-enc":    "Encryption ensures privacy of content on dump storage media. Set password in [[Special:Preferences]] in tab DanteWiki. Make sure to remember the password used in the dump, as without it you cannot restore the contents of the dump file.",
+  "help-enc":    "Encryption ensures privacy of content on dump storage media. The password is entered here for every dump and is not stored anywhere. Make sure to remember it, as without it you cannot restore the contents of the dump file.",
 
-  "help-encpw": "Password for encrypting this dump. Leave empty to use the password set in [[Special:Preferences]] in tab DanteWiki. Remember the password used, as without it you cannot restore the contents of the dump file.",
 
-  "help-pass":  "Password as set in [[Special:Preferences]]. You can change it but must make sure to remember it in connection with the dump since without it you cannot restore the contents of the dump file.",
 
-  "help-enc-db":    "Encryption ensures privacy of content on dump storage media. Set password in [[Special:Preferences]] in tab DanteWiki. Make sure to remember the password used in the dump, as without it you cannot restore the contents of the dump file. If a password is set for the user and you do a database dump without encryption then the password is visible as part of the database dump.",
 
   "selected-files": "Files selected for this dump",
   "git-data":  "Git Repository Data"

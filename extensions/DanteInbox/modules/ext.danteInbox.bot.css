@@ -1,0 +1,53 @@
+/* DanteBot: chat interface on pages in namespace Bot */
+
+/* Whole interface */
+.dantebot { display: flex; flex-direction: column; gap: 0.75em; }
+
+/* Transcript */
+.dantebot-transcript { display: flex; flex-direction: column; gap: 0.75em; }
+.dantebot-empty { color: var( --color-subtle, #54595d ); font-style: italic; padding: 1em 0; }
+.dantebot-msg ~ .dantebot-empty { display: none; }  /* only shown without messages */
+
+/* One message */
+.dantebot-msg { border: 1px solid var( --border-color-subtle, #c8ccd1 ); border-radius: 8px; padding: 0.5em 0.9em; max-width: 52em; scroll-margin-top: 4em; }
+.dantebot-msg-user { align-self: flex-end; background: var( --background-color-progressive-subtle, #f1f4fd ); }
+.dantebot-msg-assistant { align-self: flex-start; background: var( --background-color-base, #fff ); }
+.dantebot-msg-head { font-size: 0.85em; color: var( --color-subtle, #54595d ); margin-bottom: 0.3em; display: flex; flex-wrap: wrap; gap: 0.2em 0.8em; }
+.dantebot-who { font-weight: bold; color: var( --color-base, #202122 ); }
+.dantebot-meta { margin-left: auto; }
+
+/* Message content */
+.dantebot-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dantebot-md > :first-child { margin-top: 0; }
+.dantebot-md > :last-child { margin-bottom: 0; }
+.dantebot-md pre { white-space: pre; overflow-x: auto; }  /* code blocks keep their layout */
+.dantebot-md table { border-collapse: collapse; margin: 0.5em 0; }
+.dantebot-md th, .dantebot-md td { border: 1px solid var( --border-color-base, #a2a9b1 ); padding: 0.2em 0.5em; }
+.dantebot-md h1, .dantebot-md h2, .dantebot-md h3, .dantebot-md h4 { font-family: inherit; border-bottom: 0; margin: 0.8em 0 0.3em; }
+
+/* Footer: stays visible at the bottom of the window */
+.dantebot-footer { position: sticky; bottom: 0; z-index: 2; background: var( --background-color-neutral-subtle, #f8f9fa ); border: 1px solid var( --border-color-subtle, #c8ccd1 ); border-radius: 8px; padding: 0.6em 0.8em; display: flex; flex-direction: column; gap: 0.5em; box-shadow: 0 -2px 6px rgba( 0, 0, 0, 0.06 ); }
+.dantebot-input-row { display: flex; gap: 0.5em; align-items: stretch; }
+.dantebot-input { flex: 1; min-height: 4em; max-height: 40vh; resize: vertical; font: inherit; padding: 0.4em; box-sizing: border-box; }
+.dantebot-send { min-width: 6em; font-weight: bold; cursor: pointer; }
+.dantebot-busy .dantebot-send { cursor: progress; }
+
+/* Status line */
+.dantebot-status:empty { display: none; }
+.dantebot-status-progress { color: var( --color-progressive, #36c ); }
+.dantebot-status-error { color: var( --color-error, #d33 ); }
+.dantebot-retry { margin-left: 0.5em; }
+.dantebot-noscript { color: var( --color-error, #d33 ); }
+
+/* Settings */
+.dantebot-settings { display: flex; flex-wrap: wrap; gap: 0.4em 1em; font-size: 0.9em; }
+.dantebot-field { display: inline-flex; align-items: center; gap: 0.3em; }
+.dantebot-field input[type="number"] { width: 6em; }
+.dantebot-system { font-size: 0.9em; }
+.dantebot-system summary { cursor: pointer; }
+.dantebot-system textarea { width: 100%; box-sizing: border-box; font: inherit; margin-top: 0.3em; }
+
+/* Statistics and links */
+.dantebot-stats, .dantebot-links { display: flex; flex-wrap: wrap; gap: 0.2em 1.2em; font-size: 0.8em; color: var( --color-subtle, #54595d ); }
+.dantebot-stat-value { font-variant-numeric: tabular-nums; color: var( --color-base, #202122 ); }
+.dantebot-links { gap: 0.2em 0.4em; }
