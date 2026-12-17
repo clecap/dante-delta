@@ -54,7 +54,7 @@ public function execute ( $par ): void {
  *
  * @param string $dir Absolute directory, or relative to the home directory of $user
  * @param string $hostKeyOption curl option pinning the host key, from DanteCommon::hostKeyOption
- * @return array[] Each with name, type (Pages, Database or Files), time (Y-m-d H:i) and size in bytes
+ * @return array[] Each with name, type (Pages, Database, Files or Preferences), time (Y-m-d H:i) and size in bytes
  * @throws Exception on an illegal host or when the listing fails
  */
 private static function listScpDirectory ( string $user, string $host, string $dir, string $pw, string $hostKeyOption ): array {
@@ -94,10 +94,13 @@ private static function parseSftpListing ( string $listing ): array {
   return array_map ( function ( $f ) { unset ( $f['ts'] ); return $f; }, $files );
 }
 
-// Pages, Database or Files for a dump file name, null for any other file
+// display names of the dump types returned by checkName
+const DUMP_TYPES = [ "xml" => "Pages", "sql" => "Database", "tar" => "Files", "json" => "Preferences" ];
+
+// Pages, Database, Files or Preferences for a dump file name, null for any other file
 private static function dumpType ( string $name ): ?string {
-  try { [$db, $enc, $zip, $tar] = self::checkName ( $name ); } catch ( Exception $e ) { return null; }
-  return $tar ? "Files" : ( $db ? "Database" : "Pages" );
+  try { [$type] = self::checkName ( $name ); } catch ( Exception $e ) { return null; }
+  return self::DUMP_TYPES[$type];
 }
 
 
@@ -114,14 +117,14 @@ protected function showForm  (): void  {
   // FORM PART: LOCAL FILE
   $out->addHTML ("<h2>Restore from Local File</h2>");   
   $out->addHTML ("<details><summary>Restore by selecting a local file on your computer</summary>"); 
-  $form = [ 'xmlimport' => ['type' => 'file','name' => 'xmlimport', 'accept' => [ 'application/xml', 'text/xml', 'application/x-gzip-compressed', 'application/gzip', 'application/x-tar', 'application/octet-stream' ], 'section' => 'select-local-file', 'required' => true, ] ];
+  $form = [ 'xmlimport' => ['type' => 'file','name' => 'xmlimport', 'accept' => [ 'application/xml', 'text/xml', 'application/x-gzip-compressed', 'application/gzip', 'application/x-tar', 'application/json', 'application/octet-stream' ], 'section' => 'select-local-file', 'required' => true, ] ];
   self::standardForm ($form, $action, "LOCAL", "Restore from file");
   $out->addHTML ("</details>");
 
   // FORM PART: AWS S3
   $out->addHTML ("<h2>Restore from AWS S3</h2>");          
   $out->addHTML ("<details><summary>Restore by selecting a file from the configured AWS S3 storage</summary>");  
-  $out->addHTML ("The type (Pages, Database, Files) determines the restored elements.");
+  $out->addHTML ("The type (Pages, Database, Files, Preferences) determines the restored elements. Preferences are always restored for the user who is logged in.");
   $form = [ 'awsRadio'  => [ 'type' => 'radio', 'section' => 'restore-from-aws', 'options' => $this->getFileArray (),   'name' => 'awsRadio', 'required' => true  ] ];
   self::standardForm ($form, $action, "AWS", "Restore from AWS");
   $out->addHTML ("</details>");
@@ -231,45 +234,51 @@ protected function getSpecificCommands ( $formId ): mixed {
 
 /**
  *
- * Analyze the suffix structure of a filename and return a boolean array [db, enc, zip, tar]
+ * Analyze the suffix structure of a filename and return an array [type, enc, zip]
  * This is needed to understand requirements how to handle a file selected for restore
  *
  * @param mixed $fileName
- * @return array [db, enc, zip, tar]; tar is true for a file archive of the uploaded files
+ * @return array [type, enc, zip]; type is xml (pages), sql (database), tar (uploaded files) or json (user preferences); enc and zip are boolean
  * @throws Exception
  */
 private static function checkName ($fileName) {
-  $db = null;
-  $enc = null;
-  $zip = null;
-  $tar = false;
-
-  if     ( str_ends_with ($fileName, ".tar.gz.aes") ) { $db=false;  $enc=true;   $zip=true;   $tar=true; }
-  elseif ( str_ends_with ($fileName, ".tar.aes") )    { $db=false;  $enc=true;   $zip=false;  $tar=true; }
-  elseif ( str_ends_with ($fileName, ".tar.gz") )     { $db=false;  $enc=false;  $zip=true;   $tar=true; }
-  elseif ( str_ends_with ($fileName, ".tar") )        { $db=false;  $enc=false;  $zip=false;  $tar=true; }
-  elseif ( str_ends_with ($fileName, ".xml.gz.aes") ) { $db=false;  $enc=true;   $zip=true;  }
-  elseif ( str_ends_with ($fileName, ".xml.aes") )    { $db=false;  $enc=true;   $zip=false; }
-  elseif ( str_ends_with ($fileName, ".xml.gz") )     { $db=false;  $enc=false;  $zip=true;  }
-  elseif ( str_ends_with ($fileName, ".xml") )        { $db=false;  $enc=false;  $zip=false; }
-  elseif ( str_ends_with ($fileName, ".sql.gz.aes") ) { $db=true;   $enc=true;   $zip=true;  }
-  elseif ( str_ends_with ($fileName, ".sql.aes") )    { $db=true;   $enc=true;   $zip=false; }
-  elseif ( str_ends_with ($fileName, ".sql.gz") )     { $db=true;   $enc=false;  $zip=true;  }
-  elseif ( str_ends_with ($fileName, ".sql") )        { $db=true;   $enc=false;  $zip=false; }
-  else { throw new Exception ("incompatible file extension found in file $fileName");}
-  return [$db, $enc, $zip, $tar];
+  if ( !preg_match ( '/\.(xml|sql|tar|json)(\.gz)?(\.aes)?\z/', $fileName ?? '', $m ) ) { throw new Exception ("incompatible file extension found in file $fileName"); }
+  return [ $m[1], ( $m[3] ?? '' ) !== '', ( $m[2] ?? '' ) !== '' ];   // suffixes as appended by DanteDump::archiveName
 }
 
 
 /**
- * Database dumps replace the whole database, including user accounts; restoring them needs the separate right dante-dbrestore in addition to dante-restore.
+ * Check the additional rights which some types of dumps need besides dante-restore; to be called before any work is done.
+ * Database dumps replace the whole database, including user accounts; restoring them needs the separate right dante-dbrestore.
+ * Preferences need the right editmyoptions, which MediaWiki requires for every change of the own preferences.
  *
- * @param bool $db   Whether the file to be restored is a database dump, as determined by checkName
- * @param User $user User who requests the restore
- * @throws PermissionsError if a database dump is to be restored without the right; MediaWiki shows its usual permission error page
+ * @param string $type Type of the file to be restored, as determined by checkName
+ * @param User   $user User who requests the restore
+ * @throws PermissionsError if the right is missing; MediaWiki shows its usual permission error page
  */
-private static function requireDbRestoreRight ( bool $db, User $user ): void {
-  if ( $db && !$user->isAllowed ( 'dante-dbrestore' ) ) { throw new PermissionsError ( 'dante-dbrestore' ); }
+private static function requireRestoreRight ( string $type, User $user ): void {
+  $right = [ "sql" => 'dante-dbrestore', "json" => 'editmyoptions' ][$type] ?? null;
+  if ( $right !== null && !$user->isAllowed ( $right ) ) { throw new PermissionsError ( $right ); }
+}
+
+
+/**
+ * Commands for restoring a dump streamed from $source, according to its type; common to all places from which a dump can be restored.
+ *
+ * @param string $type   Type of the dump, as determined by checkName
+ * @param string $source Shell command writing the dump to stdout, ending in a pipe, e.g. "cat 'x.xml.gz' | "
+ * @param User   $user   User who requests the restore; preferences are restored for this user
+ * @return DanteCommand[]
+ * @throws Exception on an unknown type
+ */
+private static function getRestoreCommands ( string $type, string $source, $zip, $enc, User $user ): array {
+  switch ( $type ) {
+    case "xml":   return self::getPagesRestoreCommands       ( $source, $zip, $enc );
+    case "sql":   return self::getDBRestoreCommands          ( $source, $zip, $enc );
+    case "tar":   return self::getFilesRestoreCommands       ( $source, $zip, $enc );
+    case "json":  return self::getPreferencesRestoreCommands ( $source, $zip, $enc, $user );
+    default:      throw new Exception ( "Unknown dump type: $type" );
+  }
 }
 
 
@@ -326,12 +335,26 @@ private static function getDBRestoreCommands ( string $source, $zip, $enc ): arr
 
 
 /**
+ * Commands for restoring a preferences dump (as made by DanteDump "Dump User Preferences") into the preferences of $user; preferences not contained in the dump stay unchanged.
+ *
+ * @param string $source Shell command writing the dump to stdout, ending in a pipe, e.g. "cat 'x.json.gz' | "
+ * @param User   $user   User whose preferences are restored, always the one who is logged in, no matter from whom the dump is
+ * @return DanteCommand[]
+ */
+private static function getPreferencesRestoreCommands ( string $source, $zip, $enc, User $user ): array {
+  global $IP;
+  $consume = " php $IP/extensions/DanteBackup/restorePreferences.php --user=" . escapeshellarg ( $user->getName() );   // reports names of preferences only, never values, since these contain credentials
+  return [ new DanteStringCommand ( DanteCommon::cmdZipEncRestore ( $source, $consume, $zip, $enc ), "<b>Restoring</b> the preferences of " . htmlspecialchars ( $user->getName() ) ) ];
+}
+
+
+/**
  * Commands for restoring from a file uploaded from the local machine of the user.
  * The upload is kept in the temp directory, since PHP deletes it at the end of this request but the commands run later in serviceEndpoint.php; the last command removes it.
  *
  * @param array $upload Entry of $_FILES for the uploaded file, with keys name, type, size, tmp_name, error
  * @return DanteCommand[]
- * @throws PermissionsError if a database dump is to be restored without the right dante-dbrestore
+ * @throws PermissionsError if the user lacks an additional right needed for the type of the dump, see requireRestoreRight
  * @throws Exception if the upload cannot be kept
  */
 private function getCommandsLOCAL ( array $upload ): array {
@@ -344,9 +367,9 @@ private function getCommandsLOCAL ( array $upload ): array {
   danteLog ("DanteBackup", "error " . $upload['error'] . "\n");
   */
 
-  try { [$db, $enc, $zip, $tar] = self::checkName ( $upload['name'] ); }
+  try { [$type, $enc, $zip] = self::checkName ( $upload['name'] ); }
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $upload['name'] ) ) ]; }  
-  self::requireDbRestoreRight ( $db, $this->getUser() );
+  self::requireRestoreRight ( $type, $this->getUser() );
 
   // keep the upload under a fresh name
   $fileName = tempnam ( sys_get_temp_dir(), "dante_restore_" );
@@ -358,10 +381,7 @@ private function getCommandsLOCAL ( array $upload ): array {
   $cmd[]  = new DanteStringCommand ( "echo " . escapeshellarg ( $info ) );   // quoted, since the uploaded file name is user input
   $source = "cat " . escapeshellarg ( $fileName ) . " | ";
 
-  // generate the restore commands according to the type of the file
-  if     ( $tar ) { $cmd = array_merge ( $cmd, self::getFilesRestoreCommands ( $source, $zip, $enc ) ); }   // file archive
-  elseif ( $db )  { $cmd = array_merge ( $cmd, self::getDBRestoreCommands    ( $source, $zip, $enc ) ); }   // database dump
-  else            { $cmd = array_merge ( $cmd, self::getPagesRestoreCommands ( $source, $zip, $enc ) ); }   // page archive
+  $cmd = array_merge ( $cmd, self::getRestoreCommands ( $type, $source, $zip, $enc, $this->getUser() ) );   // according to the type of the file
 
   // remove the kept upload; NOTE: skipped if a command before fails; then the file stays in the temp directory
   $cmd[] = new DanteStringCommand ( "rm -f " . escapeshellarg ( $fileName ), "Removing uploaded file" );
@@ -372,10 +392,10 @@ private function getCommandsLOCAL ( array $upload ): array {
 
 // generate the commands for restoring from $file from AWS S3 instance
 private function getCommandsAWS ($fileName) {
-  try { [$db, $enc, $zip, $tar] = self::checkName ($fileName); }  
+  try { [$type, $enc, $zip] = self::checkName ($fileName); }  
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $fileName ) ) ]; }   
 
-  self::requireDbRestoreRight ( $db, $this->getUser() );
+  self::requireRestoreRight ( $type, $this->getUser() );
   $env = DanteCommon::getEnvironmentUser ($this->getUser());
 
   $bucketName = $env["AWS_BUCKET_NAME"];  // TODO: move to a configurable preference which may override. needs similar stuff as in scp for listing this
@@ -392,10 +412,7 @@ private function getCommandsAWS ($fileName) {
   $cmd    = [];
   $source = "/opt/myenv/bin/aws s3 cp " . escapeshellarg ( "s3://$bucketName/$fileName" ) . " - | ";   // quoted for injection security
 
-  // generate the restore commands according to the type of the file
-  if     ( $tar ) { $cmd = self::getFilesRestoreCommands ( $source, $zip, $enc ); }   // file archive
-  elseif ( $db )  { $cmd = self::getDBRestoreCommands    ( $source, $zip, $enc ); }   // database dump
-  else            { $cmd = self::getPagesRestoreCommands ( $source, $zip, $enc ); }   // page archive
+  $cmd = self::getRestoreCommands ( $type, $source, $zip, $enc, $this->getUser() );   // according to the type of the file
 
   return $cmd;
 }
@@ -404,19 +421,16 @@ private function getCommandsAWS ($fileName) {
 
 // generate the commands for restoring from the file at $url
 public static function getCommandsURL ($url, $user) {
-  try { [$db, $enc, $zip, $tar] = self::checkName ($url); }  
+  try { [$type, $enc, $zip] = self::checkName ($url); }  
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $url ) ) ]; }  
-  self::requireDbRestoreRight ( $db, $user );
+  self::requireRestoreRight ( $type, $user );
 
   $cmd    = [];
   $cmd[]  = new DanteStringCommand ( "echo " . escapeshellarg ( $url ) );
   $source = "curl -sS -L --fail " . escapeshellarg ( $url ) . " | ";
   // -L follows redirects; --fail makes an HTTP error fail the step (exit code via pipefail) instead of feeding the error page into the restore; -sS hides the progress meter but still shows errors; URL quoted, since it comes from the request
 
-  // generate the restore commands according to the type of the file
-  if     ( $tar ) { $cmd = array_merge ( $cmd, self::getFilesRestoreCommands ( $source, $zip, $enc ) ); }   // file archive
-  elseif ( $db )  { $cmd = array_merge ( $cmd, self::getDBRestoreCommands    ( $source, $zip, $enc ) ); }   // database dump
-  else            { $cmd = array_merge ( $cmd, self::getPagesRestoreCommands ( $source, $zip, $enc ) ); }   // page archive
+  $cmd = array_merge ( $cmd, self::getRestoreCommands ( $type, $source, $zip, $enc, $user ) );   // according to the type of the file
 
   return $cmd;
 }
@@ -433,9 +447,9 @@ public static function getCommandsURL ($url, $user) {
  */
 private function getCommandsSCP ( string $host, string $path ): array {
   DanteCommon::checkScpHost ( $host );
-  try { [$db, $enc, $zip, $tar] = self::checkName ( $path ); }  // throws exception if incompatible file selected
+  try { [$type, $enc, $zip] = self::checkName ( $path ); }  // throws exception if incompatible file selected
   catch ( Exception $x ) { return [ new DanteStringCommand ( "echo " . escapeshellarg ( "Incorrect file extension found for file " . $path ) ) ]; }   
-  self::requireDbRestoreRight ( $db, $this->getUser() );
+  self::requireRestoreRight ( $type, $this->getUser() );
   $url =DanteCommon::scpUrl ( "scp", $host, $path );
 
   $cmd    = [ new DanteStringCommand ( "echo " . escapeshellarg ( "Restoring from SCP: $host:$path" ) ) ];
@@ -444,10 +458,7 @@ private function getCommandsSCP ( string $host, string $path ): array {
   // credentials from the environment, so the displayed command does not contain them; host key pinned by the fingerprint from the preferences
   $source = "curl -sS --fail " . DanteCommon::hostKeyOption ( $this->getUser(), $this->getRequest()->getCheck ( 'scpSkipHostKey' ) ) . " --user \"\$DANTE_SCP_USER:\$DANTE_SCP_PW\" " . escapeshellarg ( $url ) . " | ";
   
-  // generate the restore commands according to the type of the file
-  if     ( $tar ) { $cmd = array_merge ( $cmd, self::getFilesRestoreCommands ( $source, $zip, $enc ) ); }   // file archive
-  elseif ( $db )  { $cmd = array_merge ( $cmd, self::getDBRestoreCommands    ( $source, $zip, $enc ) ); }   // database dump
-  else            { $cmd = array_merge ( $cmd, self::getPagesRestoreCommands ( $source, $zip, $enc ) ); }   // page archive
+  $cmd = array_merge ( $cmd, self::getRestoreCommands ( $type, $source, $zip, $enc, $this->getUser() ) );   // according to the type of the file
 
   return $cmd;
 }
@@ -456,11 +467,10 @@ private function getCommandsSCP ( string $host, string $path ): array {
 
 
 
-// generates a prefix for the choice form with Database: Pages: or Files: as prefix
+// generates a prefix for the choice form with Database: Pages: Files: or Preferences: as prefix
 private static function getPrefix ($name) {
-  if (str_ends_with ($name, ".sql.gz.aes") || str_ends_with ($name, ".sql.aes") || str_ends_with ($name, ".sql.gz") || str_ends_with ($name, ".sql") ) return "<b  class='prefix-database'>Database: </b>";
-  if (str_ends_with ($name, ".xml.gz.aes") || str_ends_with ($name, ".xml.aes") || str_ends_with ($name, ".xml.gz") || str_ends_with ($name, ".xml") ) return "<b  class='prefix-pages'>Pages: </b>";
-  if (str_ends_with ($name, ".tar.gz.aes") || str_ends_with ($name, ".tar.aes") || str_ends_with ($name, ".tar.gz") || str_ends_with ($name, ".tar") ) return "<b class='prefix-files'>Files:    </b>";
+  $type = self::dumpType ( $name );
+  return "<b class='prefix-" . strtolower ( $type ) . "'>$type: </b>";
 }
 
 
@@ -478,13 +488,7 @@ private function getFileArray () {
   if ($retCode == 0) {
     $objects = json_decode($output, true);  // Decode the JSON output into a PHP array // TODO: could be in error
     if (is_array($objects)) {
-      $filtered = array_filter($objects, function ($object) { 
-        $name = $object[0];
-        return 
-          str_ends_with ($name, ".sql.gz.aes") || str_ends_with ($name, ".sql.aes") || str_ends_with ($name, ".sql.gz") || str_ends_with ($name, ".sql") ||
-          str_ends_with ($name, ".xml.gz.aes") || str_ends_with ($name, ".xml.aes") || str_ends_with ($name, ".xml.gz") || str_ends_with ($name, ".xml") ||
-          str_ends_with ($name, ".tar.gz.aes") || str_ends_with ($name, ".tar.aes") || str_ends_with ($name, ".tar.gz") || str_ends_with ($name, ".tar");
-      });
+      $filtered = array_filter($objects, fn ($object) => self::dumpType ( $object[0] ) !== null );   // dump files only
       $filtered = array_values ( $filtered );
 
       usort($filtered, function ($a, $b) {return strtotime($b[1]) - strtotime($a[1]);});    // Sort the objects by LastModified in descending order

@@ -33,9 +33,9 @@ class DanteCommon {
   const DUMP_PATH = "/var/backups/dantewiki";  // dump directory for target "server", outside the web root; must be writable by the web server user
 
 
-  // $ext: archive type before compression and encryption, one of xml, sql, tar
+  // $ext: archive type before compression and encryption, one of xml, sql, tar, json
   public static function contentTypeHeader ($zip, $enc, $ext = "xml") {
-    $plain = [ "xml" => "application/xml; charset=utf-8", "sql" => "application/sql; charset=utf-8", "tar" => "application/x-tar" ];
+    $plain = [ "xml" => "application/xml; charset=utf-8", "sql" => "application/sql; charset=utf-8", "tar" => "application/x-tar", "json" => "application/json; charset=utf-8" ];
     if ($enc) { header( "Content-type: application/octet-stream" );}
     else      { if ($zip) { header( "Content-type: application/x-gzip" );  } else { header( "Content-type: " . ( $plain[$ext] ?? "application/octet-stream" ) );}  }
   }
